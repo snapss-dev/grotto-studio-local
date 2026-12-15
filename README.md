@@ -2,7 +2,7 @@
 
 A standalone, open-source desktop app for making games with your own Codex account. Install Grotto, open it, and type your first message. The official Codex CLI is bundled. It runs in the background and manages its own sign-in.
 
-**[Download Grotto Studio Local](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)**
+**[Download for Windows](https://github.com/snapss-dev/grotto-studio-local/releases/download/grotto-v0.2.0-preview.1/Grotto-Studio-Local-0.2.0-preview.1-x64.exe)** · **[Download for Linux](https://github.com/snapss-dev/grotto-studio-local/releases/download/grotto-v0.2.0-preview.1/Grotto-Studio-Local-0.2.0-preview.1-x86_64.AppImage)** · [macOS preview builds and release notes](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)
 
 ## Start a game
 
