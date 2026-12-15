@@ -68,16 +68,10 @@ import {
 import {
   codexContinuationIdentity,
   codexHomeLaunchArgs,
-  materializeCodexShadowHome,
   resolveCodexHomeLayout,
 } from "./CodexHomeLayout.ts";
-import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
-import { makeCodexCliAuth } from "../CodexCliAuth.ts";
 import { codexUsageReader } from "./codexUsage.ts";
 import * as CodexInstallation from "../CodexInstallation.ts";
-import * as CodexManagedTokenBroker from "../CodexManagedTokenBroker.ts";
-import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
-import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -157,10 +151,7 @@ export type CodexDriverEnv =
   | Path.Path
   | ProviderEventLoggers.ProviderEventLoggers
   | ServerConfig.ServerConfig
-  | ServerSecretStore.ServerSecretStore
-  | ServerEnvironment.ServerEnvironmentIdentity
-  | CodexInstallation.CodexInstallation
-  | CodexManagedTokenBroker.CodexManagedTokenBroker;
+  | CodexInstallation.CodexInstallation;
 
 export const CodexDriver: ProviderDriver<
   CodexSettings,
@@ -183,15 +174,14 @@ export const CodexDriver: ProviderDriver<
     enabled,
     config,
   }) {
-    if (config.setupMode === "managed")
-      return yield* makeManagedCodexProvider({
+    if (config.setupMode === "managed" || config.shadowHomePath?.trim()) {
+      return yield* new ProviderDriverError({
+        driver: DRIVER_KIND,
         instanceId,
-        displayName,
-        accentColor,
-        environment,
-        enabled,
-        config,
+        detail:
+          "Choose the existing Codex CLI. Grotto uses the account you configure directly in Codex.",
       });
+    }
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const resetCreditCoordinator = yield* ResetCreditCoordinator.ResetCreditCoordinator;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -224,21 +214,10 @@ export const CodexDriver: ProviderDriver<
       ...stampInstance(draft),
       // The vendor installer puts `codex` on PATH, so it cannot fill a custom binary path.
       setup: {
-        canAuthenticate: true,
+        canAuthenticate: false,
         canInstall: ["", "codex"].includes(config.binaryPath.trim()),
       },
     });
-    yield* materializeCodexShadowHome(homeLayout).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: cause.message,
-            cause,
-          }),
-      ),
-    );
     const effectiveConfig = {
       ...config,
       enabled,
@@ -355,23 +334,7 @@ export const CodexDriver: ProviderDriver<
           }),
       ),
     );
-    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
-    // conflate them with shared homes.
     const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
-    const auth = yield* makeCodexCliAuth({
-      instanceId,
-      credentialKey: `codex:${accountKey}`,
-      launch: {
-        binaryPath: effectiveConfig.binaryPath,
-        homePath: effectiveConfig.homePath,
-        launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
-        environment: processEnv,
-      },
-      onChanged: codexHelper.invalidateAll.pipe(
-        Effect.andThen(snapshot.refresh),
-        Effect.ignoreCause({ log: true }),
-      ),
-    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
     const textGeneration = yield* makeCodexTextGeneration(
       effectiveConfig,
       processEnv,
@@ -513,7 +476,6 @@ export const CodexDriver: ProviderDriver<
       snapshot,
       snapshotForCwd,
       consumeResetCredit,
-      auth,
       orchestrationAdapter,
       textGeneration,
       investigatesCheckout: true,

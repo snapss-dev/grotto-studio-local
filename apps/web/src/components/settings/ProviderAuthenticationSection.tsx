@@ -33,7 +33,21 @@ import { readProviderAuthCallbackMode } from "./providerSignInRouting";
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 
-export function ProviderAuthenticationSection({
+export function ProviderAuthenticationSection(props: Parameters<typeof ProviderAccountActions>[0]) {
+  if (props.provider.driver === "codex") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        <T>
+          Codex uses its own local account. If you need to sign in, run codex login once on this
+          computer.
+        </T>
+      </p>
+    );
+  }
+  return <ProviderAccountActions {...props} />;
+}
+
+function ProviderAccountActions({
   environmentId,
   environmentLabel,
   instanceId,

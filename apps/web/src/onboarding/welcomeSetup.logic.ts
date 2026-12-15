@@ -76,6 +76,7 @@ export function welcomeSetupStep(
       !REPORTS_SIGNED_OUT.has(provider.driver));
   // Welcome never offers the ChatGPT account sign-in; Settings has it.
   if (needsSignIn && managed) return "done";
+  if (needsSignIn && provider.driver === "codex") return "terminalSignIn";
   if (needsSignIn) return provider.setup?.canAuthenticate ? "signIn" : "terminalSignIn";
   return "done";
 }

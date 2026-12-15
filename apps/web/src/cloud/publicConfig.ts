@@ -47,11 +47,7 @@ function resolveConnectConfig() {
   const clerkJwtTemplate = trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE);
   const relayUrl = trimNonEmpty(import.meta.env.VITE_T3CODE_RELAY_URL);
 
-  // Keep each deployment's Clerk identity and relay together, even with a partial override.
-  if (!clerkPublishableKey && !clerkJwtTemplate && !relayUrl && typeof window !== "undefined") {
-    const bundled = window.desktopBridge?.connectConfig;
-    if (bundled) return bundled;
-  }
+  // A custom local frontend does not inherit the host publisher's Connect credentials.
   return { clerkPublishableKey, clerkJwtTemplate, relayUrl };
 }
 

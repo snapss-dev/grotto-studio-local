@@ -1424,15 +1424,11 @@ function ProviderInstanceRow({
             displayName={driverOption?.label ?? "Antigravity"}
             managedRuntime
           />
-        ) : mode === "editor" && codexSetupMode === "managed" ? (
+        ) : mode === "editor" && driver === "codex" ? (
           <CodexSetupSection
-            environmentId={environmentId}
-            instanceId={instanceId}
-            provider={liveProvider}
-            mode={codexSetupMode}
-            enabled={resolveProviderInstanceEnabled(instance)}
+            needsLocalSetup={codexSetupMode === "managed"}
             readOnly={readOnly}
-            onModeChange={(setupMode) =>
+            onUseLocalCli={() =>
               actions.enableInstance(instanceId, {
                 ...instance,
                 enabled: true,
@@ -1441,7 +1437,8 @@ function ProviderInstanceRow({
                     ? instance.config
                     : {}),
                   enabled: true,
-                  setupMode,
+                  setupMode: "existing",
+                  shadowHomePath: "",
                 },
               })
             }

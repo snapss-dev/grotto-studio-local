@@ -372,6 +372,7 @@ export function useWelcomeSetup({
   const retryInstall = (instanceId: ProviderInstanceId) => runPrepare(instanceId);
 
   const startSignIn = async (provider: ServerProvider, methodId: string | undefined) => {
+    if (provider.driver === "codex") return;
     const instanceId = provider.instanceId;
     setStartingSignIn((current) => withId(current, instanceId, true));
     setSignInErrors((current) => withEntry(current, instanceId, undefined));

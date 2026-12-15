@@ -90,7 +90,7 @@ describe("welcomeSetupStep", () => {
 
   it("installs and signs in in the app when the agent can, and in a terminal when it cannot", () => {
     expect(step({ ...notInstalled, setup: CAN_SET_UP })).toBe("install");
-    expect(step({ ...signedOut, setup: CAN_SET_UP })).toBe("signIn");
+    expect(step({ ...signedOut, setup: CAN_SET_UP })).toBe("terminalSignIn");
     // An older server does not report the capabilities.
     expect(step(notInstalled)).toBe("terminalInstall");
     expect(step(signedOut)).toBe("terminalSignIn");

@@ -38,7 +38,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
-import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
   CommandId,
@@ -991,6 +990,14 @@ function sameProviderObjectIgnoringCheckedAt(
     if (!Object.hasOwn(before, key) && !compareKey(key)) return false;
   }
   return true;
+}
+
+function existingCodexAccount(instanceId: ProviderSetupError["instanceId"]) {
+  return new ProviderSetupError({
+    instanceId,
+    operation: "chatgpt-account",
+    detail: "Grotto uses the existing Codex CLI on this computer.",
+  });
 }
 
 export function sameProvidersIgnoringCheckedAt(
@@ -3569,10 +3576,12 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.providerAuthComplete]: (input) =>
           providerAuth.complete(input, currentSessionId),
-        [WS_METHODS.chatGptReconnectProfile]: (input) => providerAuth.reconnectProfile(input),
-        [WS_METHODS.chatGptImportProfile]: (input) => providerAuth.importProfile(input),
+        [WS_METHODS.chatGptReconnectProfile]: (input) =>
+          Effect.fail(existingCodexAccount(input.instanceId)),
+        [WS_METHODS.chatGptImportProfile]: (input) =>
+          Effect.fail(existingCodexAccount(input.instanceId)),
         [WS_METHODS.chatGptHandoffSubscribe]: (input) =>
-          subscribeChatGptHandoff(input, currentSessionId),
+          Stream.fail(existingCodexAccount(input.instanceId)),
         [WS_METHODS.providerAuthCancel]: (input) => providerAuth.cancel(input, currentSessionId),
         [WS_METHODS.providerAuthRemoveMethod]: (input) => providerAuth.removeMethod(input),
         [WS_METHODS.providerAuthLogout]: (input) => providerAuth.logout(input),

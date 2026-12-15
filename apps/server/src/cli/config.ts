@@ -457,9 +457,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
           Effect.map((launcher) => launcher.managed),
           Effect.orElseSucceed(() => false),
         ));
-  const host = Option.getOrElse(explicitHost, () =>
-    privateNetworkOnly ? "0.0.0.0" : mode === "desktop" ? "127.0.0.1" : undefined,
-  );
+  const host = Option.getOrElse(explicitHost, () => (privateNetworkOnly ? "0.0.0.0" : "127.0.0.1"));
   const port = yield* Option.match(
     resolveOptionPrecedence(
       normalizedFlags.port,

@@ -3,6 +3,7 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 
 import {
   findExistingAddProject,
+  getAddProjectInitialQuery,
   getCloneDestinationForPickedFolder,
   getCloneDestinationPath,
   getCloneDirectoryLeafName,
@@ -14,6 +15,13 @@ import {
 import type { EnvironmentProject } from "../state/models.ts";
 
 describe("add project shared logic", () => {
+  it("starts in the Grotto games folder and honors the user's project directory", () => {
+    expect(getAddProjectInitialQuery(undefined)).toBe("~/Grotto Studio/");
+    expect(getAddProjectInitialQuery(" ")).toBe("~/Grotto Studio/");
+    expect(getAddProjectInitialQuery("/home/game/dev")).toBe("/home/game/dev/");
+    expect(getAddProjectInitialQuery("C:\\Games")).toBe("C:\\Games\\");
+  });
+
   it("routes owner/repository shorthand to GitHub over HTTPS", () => {
     expect(normalizePastedCloneUrl("imputnet/helium")).toBe(
       "https://github.com/imputnet/helium.git",

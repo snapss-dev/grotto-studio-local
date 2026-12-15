@@ -1,7 +1,18 @@
 import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { settleAuthorizationPage, settleProviderInstall } from "./CodexSetupSection.logic";
+import {
+  readCodexSetupMode,
+  settleAuthorizationPage,
+  settleProviderInstall,
+} from "./CodexSetupSection.logic";
+
+it("offers existing managed and shadow profiles a switch to the user's local CLI", () => {
+  expect(readCodexSetupMode({ setupMode: "managed" })).toBe("managed");
+  expect(readCodexSetupMode({ setupMode: "existing", shadowHomePath: "profile" })).toBe("managed");
+  expect(readCodexSetupMode({ setupMode: "existing", shadowHomePath: "" })).toBe("existing");
+  expect(readCodexSetupMode(undefined)).toBe("existing");
+});
 
 const install = (overrides: Partial<ProviderInstallState>) =>
   ({
