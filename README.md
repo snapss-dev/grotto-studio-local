@@ -1,31 +1,33 @@
 # Grotto Studio Local
 
-Grotto Studio Local is an unofficial, independent fork of [T3 Code](https://github.com/pingdotgg/t3code), maintained by Grotto. T3 Tools does not maintain or endorse it. The first release is a local desktop frontend compatible with T3 Code **0.1.16**. The upstream chat composer, model selector, reasoning controls and local Codex app-server integration are the starting point.
+A standalone, open-source desktop app for making games with your own Codex account. Install Grotto, open it, and type your first message. The official Codex CLI is bundled. It runs in the background and manages its own sign-in.
 
-## Open a game
+**[Download Grotto Studio Local](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)**
 
-1. Download and extract the **Grotto Studio Local frontend** from [Releases](https://github.com/snapss-dev/grotto-studio-local/releases).
-2. In your local T3 Code desktop installation, choose **View → Use Custom Frontend…**, enter the full path to the extracted folder containing `index.html`, and choose **Trust and Use** if you trust the build. On Windows, Alt shows the menu. Save any unsent text before switching frontends.
-3. Select **Add project** on your own computer. The picker starts in `~/Grotto Studio/`. Choose a game's folder. A custom project directory set in your preferences takes precedence.
-4. Select your existing **Codex CLI** in the chat composer. Choose a model and reasoning level there, then send. Your local host runs Codex in the background. If Codex needs to sign in, run `codex login` in your terminal once. Grotto has no separate account connection for Codex.
+## Start a game
 
-**Return to the original client** using **View → Restore Bundled Frontend** in the desktop app. The custom frontend uses the local projects and permissions you choose in the host. [Upstream custom frontend documentation](https://t3.codes/docs/custom-frontends)
+1. Open **Grotto Studio Local**. If Codex is already signed in on this computer, the composer is ready. Otherwise, choose **Connect Codex** and finish the official sign-in in your browser.
+2. Describe a game and send. Grotto gives the conversation its own folder under `~/Grotto Studio`. To work on an existing game, click the folder name at the top before sending.
+3. Choose the model and reasoning level beside the send button. **Show files** opens the game folder. Select a recent chat to continue the same native Codex session.
 
-Opening the folder gives Codex the game files. Grotto Studio can pick up external edits to an already-built Studio game. For project design, controls, playtesting and publishing, see the public [Grotto game-development skills](https://github.com/snapss-dev/grotto-skills). Worlds terrain and object tools need the Grotto authoring runtime. They are not included in this frontend archive.
+Grotto saves chat history and drafts on this device. Codex talks directly to the model provider configured for your CLI account and can edit the selected game folder. Cloud Studio, OpenRouter, Grotto accounts and the T3 Code app are outside the native chat path. The Worlds terrain editor and publishing still use Grotto’s authoring runtime.
 
-## Build the frontend
+## Build and verify
 
-Start from the `grotto` branch, based on the upstream [v0.1.16 release](https://github.com/pingdotgg/t3code/releases/tag/v0.1.16). Run these commands with the Node and pnpm versions in `package.json`.
+The shipping desktop app lives in `apps/desktop/standalone`. It calls the CLI’s own `login status`, `login`, model catalog, and noninteractive `exec` and `exec resume` commands. Messages go through stdin. Grotto receives status and chat events. Credentials stay with Codex. The packager checks the pinned OpenAI release archive and includes its license and notices.
+
+With Python 3.13 and the Node and pnpm versions in the root manifest, run these commands from the repository root.
 
 ```sh
-pnpm --filter @t3tools/web... install --frozen-lockfile
-pnpm --filter @t3tools/web run build
+pnpm --filter @t3tools/desktop... install --frozen-lockfile
+node --test apps/desktop/standalone/standalone.test.cjs
+python apps/desktop/standalone/package.py
 ```
 
-The output folder is `apps/web/dist`. It includes the production HTML, JavaScript, icons and third-party notices. The preview ZIP also includes this guide, the license and the upstream trademark policy. The frontend uses the projects and permissions of the desktop host you select. A separately built fork server uses `~/.grotto-studio-local` for its own state and listens on loopback by default.
+The installer and unpacked app are written under `release/grotto-studio-local`. To exercise a packaged app against a local test model, run `node apps/desktop/standalone/standalone-smoke.mjs "<path to the executable>"`. The test creates its own profiles, verifies sign-in detection, sends and resumes a real Codex turn, and cancels a running response.
 
-## Provider terms and attribution
+## Attribution and accounts
 
-OpenAI documents legacy Codex app-server authentication for existing local or open-source integrations and excludes commercial or hosted services from that authentication path. A source-code fork grants no provider account permissions. This release does not enable consumer-plan generation in the hosted Grotto product. A separately built Grotto backend identifies itself as Grotto and uses the existing-CLI setup path. Grotto does not claim T3's registration. [OpenAI app-server authentication](https://learn.chatgpt.com/docs/app-server#authentication) · [ChatGPT plan use in participating apps](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
+Grotto Studio Local is an independent, unofficial fork of [T3 Code](https://github.com/pingdotgg/t3code). T3 Tools does not publish or endorse it. The earlier [frontend-only preview](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.1.0-preview.1) remains available to people who chose that integration. [MIT license](LICENSE) · [Upstream trademark policy](TRADEMARK.md)
 
-The upstream [MIT license](LICENSE) and copyright notice apply to the source. T3's [trademark policy](TRADEMARK.md) applies to its marks. The Grotto name and mark identify this fork.
+This distribution is a free local application. Grotto uses its own identity and ships the published [OpenAI Codex CLI](https://github.com/openai/codex). Account access and usage limits are set by the provider. A fork does not grant access to another publisher’s registration or authorize consumer-plan use in a commercial hosted service. [Codex noninteractive mode](https://learn.chatgpt.com/docs/non-interactive-mode) · [OpenAI authentication guidance](https://learn.chatgpt.com/docs/app-server#authentication)

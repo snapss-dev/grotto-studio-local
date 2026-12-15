@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grotto Studio Local</title>
+    <link rel="stylesheet" href="app.css" />
+    <script src="renderer.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <aside id="rail">
+        <div class="brand">
+          <img src="icon.png" width="32" height="32" alt="" /><span>Grotto Studio</span>
+        </div>
+        <button id="new" class="new" type="button">
+          <span aria-hidden="true">＋</span> New chat
+        </button>
+        <nav aria-label="Recent chats">
+          <h2>Recent</h2>
+          <div id="chats"></div>
+        </nav>
+        <div class="account" role="status">
+          <i id="accountDot"></i><span id="account">Checking Codex…</span>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <button
+            class="rail-button"
+            id="toggleRail"
+            aria-label="Toggle recent chats"
+            aria-expanded="false"
+          >
+            ☰
+          </button>
+          <button id="folder" title="Choose a game folder">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
+              /></svg
+            ><span id="folderName">New game</span><span class="chevron">⌄</span>
+          </button>
+          <button id="reveal" hidden>Show files</button>
+        </header>
+        <div id="scroll" tabindex="0" aria-label="Conversation">
+          <section id="empty">
+            <img src="icon.png" alt="" width="62" height="62" />
+            <h1>What are we building?</h1>
+            <p>Describe a game or open a game folder to make a change.</p>
+          </section>
+          <div id="messages" role="log" aria-label="Chat messages"></div>
+          <div id="progress" class="progress" role="status" hidden></div>
+        </div>
+        <div class="dock">
+          <div id="notice" role="alert" hidden></div>
+          <div class="login" id="login" hidden>
+            <span id="loginText">Connect your Codex account to start chatting.</span>
+            <button id="connect" type="button">Connect Codex</button>
+            <button id="cancelLogin" type="button" hidden>Cancel</button>
+          </div>
+          <form id="composer">
+            <textarea
+              id="prompt"
+              rows="2"
+              maxlength="64000"
+              placeholder="Message Codex…"
+              aria-label="Message Codex"
+            ></textarea>
+            <div class="controls">
+              <label
+                ><span class="sr-only">Model</span
+                ><select id="model" aria-label="Model">
+                  <option value="">Codex default</option>
+                </select></label
+              >
+              <label id="effortRow"
+                ><span class="sr-only">Reasoning</span
+                ><select id="effort" aria-label="Reasoning">
+                  <option value="">Default reasoning</option>
+                </select></label
+              >
+              <button
+                class="action"
+                id="send"
+                type="submit"
+                title="Send message"
+                aria-label="Send message"
+              >
+                ↑
+              </button>
+              <button
+                class="action"
+                id="stop"
+                type="button"
+                title="Stop response"
+                aria-label="Stop response"
+                hidden
+              >
+                ■
+              </button>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

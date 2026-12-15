@@ -1,0 +1,91 @@
+name: Grotto Studio Local installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "grotto-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'snapss-dev/grotto-studio-local'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, platform: win, arch: x64 }
+          - { runner: macos-15, platform: mac, arch: arm64 }
+          - { runner: macos-15-intel, platform: mac, arch: x64 }
+          - { runner: ubuntu-24.04, platform: linux, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.14.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install packaging and test tools
+        shell: bash
+        run: npm install --prefix "$RUNNER_TEMP/grotto-build" --no-audit --no-fund electron-builder@26.16.1 playwright-core@1.64.1
+      - name: Test local account and project behavior
+        run: node --test apps/desktop/standalone/standalone.test.cjs
+      - name: Package the native app
+        shell: bash
+        run: python apps/desktop/standalone/package.py --platform "${{ matrix.platform }}" --arch "${{ matrix.arch }}" --builder "$RUNNER_TEMP/grotto-build/node_modules/electron-builder/cli.js"
+      - name: Exercise the packaged chat with a loopback model
+        shell: bash
+        run: |
+          export GROTTO_STUDIO_TEST_PLAYWRIGHT="$RUNNER_TEMP/grotto-build/node_modules/playwright-core"
+          case "$RUNNER_OS" in
+            Windows) node apps/desktop/standalone/standalone-smoke.mjs "release/grotto-studio-local/win-unpacked/Grotto Studio Local.exe" ;;
+            macOS) node apps/desktop/standalone/standalone-smoke.mjs release/grotto-studio-local/mac*/"Grotto Studio Local.app/Contents/MacOS/Grotto Studio Local" ;;
+            Linux) xvfb-run -a node apps/desktop/standalone/standalone-smoke.mjs "release/grotto-studio-local/linux-unpacked/grotto-studio-local" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.platform }}-${{ matrix.arch }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            release/grotto-studio-local/Grotto-Studio-Local-*.exe
+            release/grotto-studio-local/Grotto-Studio-Local-*.dmg
+            release/grotto-studio-local/Grotto-Studio-Local-*.AppImage
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/grotto-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: studio-*
+          merge-multiple: true
+          path: installers
+      - name: Publish verified installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/desktop/standalone/app/package.json').version")
+          test "$GITHUB_REF_NAME" = "grotto-v$version"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null; then
+            flags=()
+            if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" --title "Grotto Studio Local $version" --notes-file apps/desktop/standalone/RELEASE.md
+          fi
+          for file in installers/*; do
+            name=$(basename "$file")
+            if ! gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -Fx -- "$name" >/dev/null; then
+              gh release upload "$GITHUB_REF_NAME" "$file"
+            fi
+          done

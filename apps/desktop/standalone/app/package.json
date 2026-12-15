@@ -1,0 +1,9 @@
+{
+  "name": "grotto-studio-local",
+  "version": "0.2.0-preview.1",
+  "description": "A local game workspace powered by the official Codex CLI.",
+  "license": "MIT",
+  "author": "Grotto",
+  "main": "main.cjs",
+  "productName": "Grotto Studio Local"
+}
