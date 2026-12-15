@@ -1,7 +1,9 @@
-Open **Grotto Studio Local** and type a message. The official Codex CLI is included. If you already use Codex on this computer, Grotto detects its sign-in. Otherwise, choose **Connect Codex** once and finish in OpenAI’s browser page.
+# Grotto Studio Local for Windows
 
-Choose the model and reasoning level in the composer. Your first message creates a game folder. To edit a game you already have, use the folder picker before sending. Recent chats reopen the same Codex conversation.
+Open **Grotto Worlds Local** from Start to go straight into your world. Click B.O.B. or press **Tab** to chat. Press **Escape** to return to play. Use **World tools** in the upper left for movement, objects, materials, editing, and games.
 
-Download the installer for your operating system below. The Windows file is a per-user installer. The preview builds carry no Grotto publisher signature or Apple notarization. Your operating system may display a publisher warning.
+**Grotto Studio Local** also opens 2D and 3D Studio projects. Choose Codex or Antigravity in chat, then select a model and reasoning level. The included Codex CLI uses its own login. Antigravity uses Google’s local CLI. Claude Code can connect to an individual project through **Connect project tools**. Integrated Claude chat awaits Grotto’s terms confirmation.
 
-This is a free local tool with a bundled native runtime. T3 Code, a Grotto account, OpenRouter, and a Railway relay are outside its onboarding and chat path.
+Games stay in their local folders. Previous Codex chats are available in **Games → Previous chats**. This preview installs per Windows user and carries no Grotto Authenticode signature.
+
+This release includes the Windows x64 installer. [Earlier Mac and Linux Codex clients](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grotto Studio Local</title>
+    <link rel="icon" href="grotto.png" />
+    <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="surface.css" />
+    <script type="module" src="studio.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <img src="grotto.png" width="28" height="28" alt="The Grotto" /><strong>Studio</strong
+      ><button id="libraryToggle" aria-label="Open games and threads" aria-expanded="false">
+        Games</button
+      ><button id="headerNew">New game</button><span class="location"><i></i> Local</span>
+      <span class="spacer"></span
+      ><button id="cloud" title="Open Grotto Cloud in your browser">Cloud Studio ↗</button
+      ><button id="files" hidden>Show files</button>
+    </header>
+    <div class="shell">
+      <aside id="library">
+        <div class="aside-head">
+          <h2>Projects</h2>
+          <button id="new" aria-label="Create a project">＋</button>
+        </div>
+        <nav id="projects" aria-label="Your projects"></nav>
+        <div id="previous" hidden>
+          <h2>Previous chats</h2>
+          <nav id="history"></nav>
+        </div>
+      </aside>
+      <section id="welcome" class="welcome">
+        <div class="new-project">
+          <h1>What do you want to build?</h1>
+          <div id="creationSelector"></div>
+          <form id="createForm">
+            <label for="title">Project name</label
+            ><input id="title" maxlength="120" placeholder="Untitled world" autocomplete="off" />
+            <label id="dimensionRow" hidden
+              >Game format<select id="dimension">
+                <option value="threejs">3D game</option>
+                <option value="html5">2D game</option>
+              </select></label
+            >
+            <button class="primary" id="create" disabled>Create world</button>
+            <button type="button" id="openFolder">Open a game folder…</button>
+          </form>
+        </div>
+      </section>
+      <main id="workspace" hidden>
+        <section id="scene" aria-label="Playtest">
+          <div class="scene-head">
+            <div>
+              <small id="kind"></small>
+              <h1 id="projectTitle"></h1>
+            </div>
+            <button id="refresh" title="Reload preview" aria-label="Reload preview">↻</button>
+          </div>
+          <div class="stage" id="stage">
+            <div id="browserWorld"></div>
+            <iframe
+              id="game"
+              title="Game playtest"
+              sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+              hidden
+            ></iframe>
+            <div id="sceneInfo" role="status"></div>
+          </div>
+          <div class="scene-foot"><span id="version"></span></div>
+        </section>
+        <section class="chat" id="chatPanel" aria-label="Project chat">
+          <div class="chat-head">
+            <h2 id="chatTitle">Chat</h2>
+            <div id="wardrobeButtons"></div>
+            <select id="threads" aria-label="Conversation"></select
+            ><button id="newThread" aria-label="New conversation">＋</button
+            ><button id="closeChat" hidden aria-label="Close chat and return to world">×</button>
+          </div>
+          <div id="wardrobeDrawer"></div>
+          <div id="messages" role="log" aria-label="Conversation messages"></div>
+          <p id="progress" role="status" hidden></p>
+          <div class="composer">
+            <div id="accountRow">
+              <span id="account" role="status">Checking providers…</span
+              ><button id="action" hidden></button>
+            </div>
+            <form id="googleCode" hidden>
+              <label
+                >Google sign-in code
+                <input id="authCode" type="password" autocomplete="off" maxlength="4096" /></label
+              ><button>Finish sign-in</button>
+            </form>
+            <form id="chatForm">
+              <textarea
+                id="prompt"
+                data-tutorial="studio-prompt"
+                maxlength="40000"
+                rows="2"
+                placeholder="Tell B.O.B. what to build or change…"
+                aria-label="Message B.O.B."
+              ></textarea>
+              <div class="compose-foot">
+                <label
+                  ><span>Provider</span
+                  ><select id="provider" aria-label="Provider">
+                    <option value="codex">Codex</option>
+                    <option value="antigravity">Antigravity</option>
+                    <option value="claude-code">Claude Code</option>
+                  </select></label
+                >
+                <label id="modelRow"
+                  ><span>Model</span
+                  ><select id="model" aria-label="Model"></select
+                ></label>
+                <label id="effortRow"
+                  ><span>Reasoning</span
+                  ><select id="effort" aria-label="Reasoning"></select
+                ></label>
+                <button id="send" class="primary" type="submit" aria-label="Send message">↑</button
+                ><button id="stop" type="button" aria-label="Stop build" hidden>■</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="notice" role="alert" hidden>
+      <span></span><button id="dismiss" aria-label="Dismiss message">×</button>
+    </div>
+  </body>
+</html>
