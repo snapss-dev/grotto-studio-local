@@ -333,6 +333,37 @@
                   </select>
                 </div>
               </div>
+
+              <div class="settings-group">
+                <h3>Audio</h3>
+                <div class="settings-row">
+                  <div>
+                    <div class="settings-label">World volume</div>
+                    <div class="settings-desc">Master volume for spatial ambience, SFX, and footsteps.</div>
+                  </div>
+                  <div class="settings-slider">
+                    <input
+                      type="range"
+                      id="settingsAudioVolume"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value="70"
+                      aria-label="World volume"
+                    />
+                    <span id="settingsAudioVolumeLabel" class="mono">70%</span>
+                  </div>
+                </div>
+                <label class="settings-row settings-check">
+                  <div>
+                    <div class="settings-label">Footstep sounds</div>
+                    <div class="settings-desc">
+                      Play soft surface-aware footsteps while walking in 3D worlds.
+                    </div>
+                  </div>
+                  <input type="checkbox" id="prefFootsteps" checked />
+                </label>
+              </div>
             </section>
 
             <section class="settings-pane" data-settings-pane="shortcuts" hidden>

@@ -891,6 +891,11 @@ function syncSettingsUi() {
   $("settingsWorkspaceRoot").textContent = session.root || "Grotto Studio";
   $("prefWorldFullscreen").checked = prefs.worldFullscreen === "1";
   $("settingsSky").value = view.getSky();
+  const audio = view.getAudio();
+  const pct = Math.round(audio.volume * 100);
+  $("settingsAudioVolume").value = String(pct);
+  $("settingsAudioVolumeLabel").textContent = pct === 0 ? "Muted" : pct + "%";
+  $("prefFootsteps").checked = audio.footstepsEnabled;
   const hasProject = Boolean(project);
   $("settingsProjectSection").hidden = !hasProject;
   removeConfirmArmed = false;
@@ -1014,6 +1019,18 @@ on("settingsSky", "change", () => {
   const next = $("settingsSky").value;
   view.setSky(next);
   preference("sky", next);
+});
+on("settingsAudioVolume", "input", () => {
+  const pct = Math.max(0, Math.min(100, Number($("settingsAudioVolume").value) || 0));
+  $("settingsAudioVolumeLabel").textContent = pct === 0 ? "Muted" : pct + "%";
+  const vol = pct / 100;
+  view.setAudio({ volume: vol });
+  preference("audioVolume", String(vol));
+});
+on("prefFootsteps", "change", () => {
+  const enabled = $("prefFootsteps").checked;
+  view.setAudio({ footstepsEnabled: enabled });
+  preference("footsteps", enabled ? "1" : "0");
 });
 on("settingsGoogleCode", "submit", async (event) => {
   event.preventDefault();

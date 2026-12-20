@@ -4,11 +4,13 @@ export function viewport(element, actions) {
   let surface,
     state,
     sky = "auto",
+    audioVolume = 0.7,
+    footstepsEnabled = true,
     authoringMode = "play",
     appearance = defaultAppearance;
   function render() {
     if (surface && state)
-      surface.show({ ...state, sky, appearance, authoringMode });
+      surface.show({ ...state, sky, audioVolume, footstepsEnabled, appearance, authoringMode });
   }
   function edit(kind, view) {
     const [px, py, pz] = view.standingPosition || view.position;
@@ -81,6 +83,10 @@ export function viewport(element, actions) {
       if (["auto", "stylized", "realistic"].includes(prefs.sky)) sky = prefs.sky;
       if (["play", "edit", "model"].includes(prefs.authoringMode))
         authoringMode = prefs.authoringMode;
+      const savedVol = Number(prefs.audioVolume);
+      if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) audioVolume = savedVol;
+      if (prefs.footsteps === "0") footstepsEnabled = false;
+      else if (prefs.footsteps === "1") footstepsEnabled = true;
       try {
         const saved = JSON.parse(prefs.appearance);
         if (saved?.colorId && saved.hat) appearance = saved;
@@ -92,6 +98,16 @@ export function viewport(element, actions) {
     setSky(value) {
       if (!["auto", "stylized", "realistic"].includes(value)) return;
       sky = value;
+      render();
+    },
+    getAudio() {
+      return { volume: audioVolume, footstepsEnabled };
+    },
+    setAudio({ volume, footstepsEnabled: steps }) {
+      if (typeof volume === "number" && Number.isFinite(volume)) {
+        audioVolume = Math.max(0, Math.min(1, volume));
+      }
+      if (typeof steps === "boolean") footstepsEnabled = steps;
       render();
     },
     show(project, thread, data, chat, busy, activity = null) {
