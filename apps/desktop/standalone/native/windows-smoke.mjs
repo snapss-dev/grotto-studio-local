@@ -74,7 +74,6 @@ async function open() {
 async function close() {
   if (!child) return;
   const closed = NodeEvents.once(child, "exit");
-  // WM_CLOSE gives the real Rust window its normal opportunity to flush data and stop the harness.
   const request = NodeChildProcess.spawn(
     "powershell.exe",
     ["-NoProfile", "-Command", "(Get-Process -Id " + child.pid + ").CloseMainWindow() | Out-Null"],
@@ -114,6 +113,7 @@ try {
           (await page.locator("#browserWorld [role=alert]").allTextContents()),
       );
     });
+  // Worlds fill the app window without locking the user in borderless fullscreen by default.
   await page.waitForFunction(() => {
     const bounds = document.querySelector("[data-world-viewport] canvas").getBoundingClientRect();
     return (
@@ -121,7 +121,7 @@ try {
       bounds.y === 0 &&
       bounds.width === innerWidth &&
       bounds.height === innerHeight &&
-      Math.abs(innerHeight - screen.height) < 3
+      !document.body.classList.contains("fullscreen")
     );
   });
   NodeAssert.equal(await page.getByRole("region", { name: "Project chat" }).isVisible(), false);
@@ -129,15 +129,37 @@ try {
     await page.getByRole("navigation", { name: "Your projects" }).isVisible(),
     false,
   );
-  await page.getByRole("button", { name: "World tools", exact: true }).click();
-  await page.getByRole("button", { name: "Apply edit", exact: true }).click();
+
+  // Fullscreen toggle and explicit Exit fullscreen pill work in both directions.
+  await page.locator("#worldFullscreen").click();
+  await page.waitForFunction(() => document.body.classList.contains("fullscreen"));
+  await page.locator('[data-studio-exit-fullscreen="true"]').first().waitFor({ state: "visible" });
+  await page.locator('[data-studio-exit-fullscreen="true"]').first().click();
+  await page.waitForFunction(() => !document.body.classList.contains("fullscreen"));
+
+  // General Settings modal opens, switches tabs, and closes cleanly with Escape.
+  await page.locator("#worldSettings").click();
+  await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "visible" });
+  await page.getByRole("tab", { name: "AI Providers" }).click();
+  await page.locator("#settingsProviderCards").waitFor({ state: "visible" });
+  await page.getByRole("tab", { name: "World & Graphics" }).click();
+  await page.locator("#settingsWorldRenderer").waitFor({ state: "visible" });
+  await page.keyboard.press("Escape");
+  NodeAssert.equal(await page.getByRole("dialog", { name: "Settings" }).isVisible(), false);
+
+  // World authoring quick edits save to world/engine-v2.json.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Quick actions" }).click();
+  await page.getByRole("button", { name: /Place beacon/ }).click();
   await page.getByText("Saved · v1", { exact: true }).waitFor();
   const overlay = NodePath.join(workspace, "Pine Valley", "world", "engine-v2.json");
   NodeAssert.equal(JSON.parse(NodeFS.readFileSync(overlay)).entities[0].name, "Trail beacon");
-  await page.getByRole("combobox", { name: "World edit" }).selectOption("pad");
-  await page.getByRole("button", { name: "Apply edit" }).click();
+  await page.getByRole("button", { name: "Quick actions" }).click();
+  await page.getByRole("button", { name: /Grade terrain/ }).click();
   await page.getByText("Saved · v2", { exact: true }).waitFor();
   NodeAssert.equal(JSON.parse(NodeFS.readFileSync(overlay)).terrainEdits.length, 1);
+
+  // B.O.B. chat and provider selection persist across relaunch.
   await page.getByRole("button", { name: "Open chat with B.O.B.", exact: true }).click();
   await page.getByRole("combobox", { name: "Provider", exact: true }).selectOption("antigravity");
   await page.waitForFunction(() =>
@@ -150,9 +172,23 @@ try {
     .getByRole("textbox", { name: "Message B.O.B.", exact: true })
     .fill("Continue shaping this valley");
   await page.waitForTimeout(200);
-  await close();
+
+  // Clean quit via the native Exit button.
+  const exited = NodeEvents.once(child, "exit");
+  await page.locator("#worldQuit").click();
+  await Promise.race([
+    exited,
+    NodeTimersPromises.setTimeout(10000).then(() => {
+      throw Error("Exit button did not close the native window.");
+    }),
+  ]);
+  await browser?.close().catch(() => {});
+  child = null;
+  browser = null;
+  page = null;
+
+  // Relaunch restores the saved world, version, and draft, and runs custom src/ worlds automatically.
   await open();
-  await page.getByRole("button", { name: "World tools", exact: true }).click();
   await page.getByText("Saved · v2", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Open chat with B.O.B.", exact: true }).click();
   NodeAssert.equal(
@@ -161,8 +197,25 @@ try {
   );
   await page.keyboard.press("Escape");
   NodeAssert.equal(await page.getByRole("dialog", { name: "Chat with B.O.B." }).isVisible(), false);
-  const settings = page.getByRole("button", { name: "World tools", exact: true });
-  if ((await settings.getAttribute("aria-expanded")) !== "true") await settings.click();
+
+  // Adding a custom src module switches the 3D World automatically to its compiled Three.js playable build.
+  const customDir = NodePath.join(workspace, "Pine Valley", "src", "city");
+  NodeFS.mkdirSync(customDir, { recursive: true });
+  NodeFS.writeFileSync(NodePath.join(customDir, "marker.ts"), "export const CUSTOM_MARKER = 1;\n");
+  await page.locator("#worldSettings").click();
+  await page.getByRole("tab", { name: "World & Graphics" }).click();
+  await page.locator("#settingsWorldRenderer").selectOption("playable");
+  await page.keyboard.press("Escape");
+  await page.locator("#customWorldPill").waitFor({ state: "visible" });
+  await page.waitForFunction(
+    () => !document.querySelector("#game").hidden && document.querySelector("#game").src.includes(".localhost:"),
+  );
+  await page.locator("#customSwitchV2").click();
+  await page.getByRole("button", { name: "Play custom build" }).waitFor({ state: "visible" });
+
+  // Creating a 2D Studio project still works from the World tools menu.
+  const toolsBtn = page.getByRole("button", { name: "World tools", exact: true });
+  if ((await toolsBtn.getAttribute("aria-expanded")) !== "true") await toolsBtn.click();
   await page.getByRole("button", { name: "New world", exact: true }).click();
   await page.getByRole("radio", { name: /Studio/ }).click();
   await page.getByRole("textbox", { name: "Project name" }).fill("Orbit");
@@ -170,7 +223,7 @@ try {
   await page.getByRole("button", { name: "Create game", exact: true }).click();
   await page.getByText("Studio · 2D", { exact: true }).waitFor();
   console.log(
-    "Rust WebView2: World rendered, beacon and terrain saved, providers visible, draft restored on relaunch, 2D Studio project created.",
+    "Rust WebView2: windowed default, fullscreen enter/exit, General Settings, Exit button, custom-code World playback, beacon/terrain edits, draft restore, and 2D Studio all verified.",
   );
 } finally {
   await close();

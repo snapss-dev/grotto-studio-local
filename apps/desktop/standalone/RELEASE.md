@@ -1,9 +1,6 @@
-# Grotto Studio Local for Windows
+# Grotto Studio Local 0.3.1-preview.1
 
-Open **Grotto Worlds Local** from Start to go straight into your world. Click B.O.B. or press **Tab** to chat. Press **Escape** to return to play. Use **World tools** in the upper left for movement, objects, materials, editing, and games.
-
-**Grotto Studio Local** also opens 2D and 3D Studio projects. Choose Codex or Antigravity in chat, then select a model and reasoning level. The included Codex CLI uses its own login. Antigravity uses Google’s local CLI. Claude Code can connect to an individual project through **Connect project tools**. Integrated Claude chat awaits Grotto’s terms confirmation.
-
-Games stay in their local folders. Previous Codex chats are available in **Games → Previous chats**. This preview installs per Windows user and carries no Grotto Authenticode signature.
-
-This release includes the Windows x64 installer. [Earlier Mac and Linux Codex clients](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)
+- **Custom-code 3D Worlds now render automatically:** 3D Worlds that include custom TypeScript under `src/` (such as infinitely generating procedural worlds) now launch their compiled Three.js playable build automatically, with a one-click switcher to inspect the declarative Engine v2 viewport.
+- **No more fullscreen lock & dedicated Exit button:** Worlds now open full-window with normal OS window controls by default. Press **F11** or click **Fullscreen** anytime to enter borderless fullscreen, click **Exit fullscreen** (or press **Esc** / **Alt+Enter** / **F11**) to leave fullscreen, or click **Exit** to quit cleanly.
+- **General Settings window & core UI:** Open **Settings** from the top bar, World HUD, World tools, or **Ctrl+,** to manage window/fullscreen preferences, local workspace folder, project rename/export/removal, AI provider connections and default models, 3D World renderer & sky settings, and keyboard shortcuts.
+- **Latest Worlds viewport & editor:** Bundles the upgraded shared Worlds viewport (Play/Edit/Model switch, live build progress bar with Stop, Files viewer & web export, direct biome/material edits, and spatial pin notes).

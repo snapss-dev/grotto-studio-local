@@ -4,9 +4,11 @@ export function viewport(element, actions) {
   let surface,
     state,
     sky = "auto",
+    authoringMode = "play",
     appearance = defaultAppearance;
   function render() {
-    if (surface && state) surface.show({ ...state, sky, appearance });
+    if (surface && state)
+      surface.show({ ...state, sky, appearance, authoringMode });
   }
   function edit(kind, view) {
     const [px, py, pz] = view.standingPosition || view.position;
@@ -60,6 +62,7 @@ export function viewport(element, actions) {
     sky: (value) => {
       sky = value;
       actions.save("sky", value);
+      actions.onSkyChange?.(value);
       render();
     },
     appearance: (value) => {
@@ -67,28 +70,43 @@ export function viewport(element, actions) {
       actions.save("appearance", JSON.stringify(value));
       render();
     },
+    authoringMode: (mode) => {
+      authoringMode = mode;
+      actions.save("authoringMode", mode);
+      render();
+    },
   };
   return {
     restore(prefs) {
       if (["auto", "stylized", "realistic"].includes(prefs.sky)) sky = prefs.sky;
+      if (["play", "edit", "model"].includes(prefs.authoringMode))
+        authoringMode = prefs.authoringMode;
       try {
         const saved = JSON.parse(prefs.appearance);
         if (saved?.colorId && saved.hat) appearance = saved;
       } catch {}
     },
-    show(project, thread, data, chat, busy) {
+    getSky() {
+      return sky;
+    },
+    setSky(value) {
+      if (!["auto", "stylized", "realistic"].includes(value)) return;
+      sky = value;
+      render();
+    },
+    show(project, thread, data, chat, busy, activity = null) {
       surface ||= mountWorld(
         element,
         document.getElementById("wardrobeButtons"),
         document.getElementById("wardrobeDrawer"),
         handlers,
       );
-      state = { project, thread, data, chat, busy };
+      state = { project, thread, data, chat, busy, activity };
       render();
     },
-    ui(chat, busy) {
-      if (state && (state.chat !== chat || state.busy !== busy)) {
-        state = { ...state, chat, busy };
+    ui(chat, busy, activity = state?.activity ?? null) {
+      if (state && (state.chat !== chat || state.busy !== busy || state.activity !== activity)) {
+        state = { ...state, chat, busy, activity };
         render();
       }
     },

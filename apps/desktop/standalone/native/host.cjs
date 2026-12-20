@@ -133,6 +133,8 @@ async function start({ resources = __dirname, data, root, drivers } = {}) {
         return send(res, 200, {
           origin: gateway.origin,
           token: gateway.token,
+          root: gateway.root,
+          appVersion: "0.3.1-preview.1",
           preferences: library.preferences(),
           history: library.history(),
           entry: process.env.GROTTO_CLIENT_ENTRY,
@@ -184,6 +186,11 @@ async function start({ resources = __dirname, data, root, drivers } = {}) {
       if (name === "login-cancel") {
         login?.controller.abort();
         return send(res, 200, { canceled: true });
+      }
+      if (name === "logout") {
+        login?.controller.abort();
+        await command(cli, ["logout"], data, { timeout: 15000, discard: true }).catch(() => {});
+        return send(res, 200, { signedOut: true });
       }
       if (name === "claude-tools") {
         return send(res, 200, external.connect(input.projectId));

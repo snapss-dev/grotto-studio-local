@@ -96,6 +96,9 @@ fn launch() -> Result<()> {
     #[derive(Clone, Copy)]
     enum WindowRequest {
         Fullscreen(bool),
+        ToggleFullscreen,
+        Minimize,
+        Quit,
         Activate(bool),
         ChooseFolder,
     }
@@ -186,11 +189,26 @@ fn launch() -> Result<()> {
                 && key == window_key
             {
                 match mode {
-                    "world" | "studio" => {
-                        let _ = proxy.send_event(WindowRequest::Fullscreen(mode == "world"));
+                    "fullscreen-on" => {
+                        let _ = proxy.send_event(WindowRequest::Fullscreen(true));
+                    }
+                    "fullscreen-off" => {
+                        let _ = proxy.send_event(WindowRequest::Fullscreen(false));
+                    }
+                    "fullscreen-toggle" => {
+                        let _ = proxy.send_event(WindowRequest::ToggleFullscreen);
+                    }
+                    "minimize" => {
+                        let _ = proxy.send_event(WindowRequest::Minimize);
+                    }
+                    "quit" => {
+                        let _ = proxy.send_event(WindowRequest::Quit);
                     }
                     "folder" => {
                         let _ = proxy.send_event(WindowRequest::ChooseFolder);
+                    }
+                    "world" | "studio" => {
+                        // World mode fills the window without trapping the user in fullscreen.
                     }
                     _ => {}
                 }
@@ -211,9 +229,15 @@ fn launch() -> Result<()> {
         )?
     };
     let mut runtime = Some(harness);
+    let mut last_fullscreen = false;
     events.run(move |event, _, control| {
         let _keep_alive = (&window, &view, &lock, &context);
         *control = ControlFlow::Wait;
+        let emit_fullscreen = |active: bool| {
+            let _ = view.evaluate_script(&format!(
+                "window.dispatchEvent(new CustomEvent('studio-fullscreen',{{detail:{{fullscreen:{active}}}}}))"
+            ));
+        };
         if let Event::UserEvent(WindowRequest::ChooseFolder) = event
             && let Some(folder) = rfd::FileDialog::new()
                 .set_title("Open a game folder")
@@ -224,8 +248,26 @@ fn launch() -> Result<()> {
                 "window.dispatchEvent(new CustomEvent('studio-folder',{{detail:{value}}}))"
             ));
         }
-        if let Event::UserEvent(WindowRequest::Fullscreen(world)) = event {
-            window.set_fullscreen(world.then(|| Fullscreen::Borderless(window.current_monitor())));
+        if let Event::UserEvent(WindowRequest::Fullscreen(active)) = event {
+            window.set_fullscreen(active.then(|| Fullscreen::Borderless(window.current_monitor())));
+            let current = window.fullscreen().is_some();
+            last_fullscreen = current;
+            emit_fullscreen(current);
+        }
+        if let Event::UserEvent(WindowRequest::ToggleFullscreen) = event {
+            let next = window.fullscreen().is_none();
+            window.set_fullscreen(next.then(|| Fullscreen::Borderless(window.current_monitor())));
+            let current = window.fullscreen().is_some();
+            last_fullscreen = current;
+            emit_fullscreen(current);
+        }
+        if let Event::UserEvent(WindowRequest::Minimize) = event {
+            if window.fullscreen().is_some() {
+                window.set_fullscreen(None);
+                last_fullscreen = false;
+                emit_fullscreen(false);
+            }
+            window.set_minimized(true);
         }
         if let Event::UserEvent(WindowRequest::Activate(worlds)) = event {
             window.set_minimized(false);
@@ -236,10 +278,23 @@ fn launch() -> Result<()> {
             }
         }
         if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
+            event: WindowEvent::Resized(_),
             ..
         } = event
         {
+            let current = window.fullscreen().is_some();
+            if current != last_fullscreen {
+                last_fullscreen = current;
+                emit_fullscreen(current);
+            }
+        }
+        if matches!(
+            event,
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } | Event::UserEvent(WindowRequest::Quit)
+        ) {
             let _ = fs::remove_file(&endpoint);
             drop(runtime.take());
             *control = ControlFlow::Exit;

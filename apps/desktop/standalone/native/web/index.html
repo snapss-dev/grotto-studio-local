@@ -16,19 +16,42 @@
         Games</button
       ><button id="headerNew">New game</button><span class="location"><i></i> Local</span>
       <span class="spacer"></span
+      ><button id="exportBtn" hidden title="Export a playable web build">Export</button
+      ><button id="files" hidden>Show files</button
+      ><button id="headerFullscreen" title="Toggle fullscreen (F11)">Fullscreen</button
+      ><button id="headerSettings" title="General settings (Ctrl+,)">Settings</button
       ><button id="cloud" title="Open Grotto Cloud in your browser">Cloud Studio ↗</button
-      ><button id="files" hidden>Show files</button>
+      ><button id="headerQuit" class="danger-ghost" hidden title="Exit Grotto Studio Local">
+        Exit
+      </button>
     </header>
     <div class="shell">
-      <aside id="library">
+      <div id="libraryBackdrop" hidden></div>
+      <aside id="library" aria-label="Project library">
         <div class="aside-head">
           <h2>Projects</h2>
-          <button id="new" aria-label="Create a project">＋</button>
+          <div class="aside-actions">
+            <button id="new" aria-label="Create a project" title="New project">＋</button>
+            <button id="closeLibrary" aria-label="Close projects" title="Close">×</button>
+          </div>
+        </div>
+        <div class="library-search">
+          <input
+            id="librarySearch"
+            type="search"
+            placeholder="Filter projects…"
+            aria-label="Filter projects"
+            autocomplete="off"
+          />
         </div>
         <nav id="projects" aria-label="Your projects"></nav>
         <div id="previous" hidden>
           <h2>Previous chats</h2>
           <nav id="history"></nav>
+        </div>
+        <div class="aside-foot">
+          <button id="libraryOpenFolder" type="button">Open folder…</button>
+          <button id="librarySettings" type="button">Settings</button>
         </div>
       </aside>
       <section id="welcome" class="welcome">
@@ -66,6 +89,72 @@
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               hidden
             ></iframe>
+            <div id="customWorldHud" hidden>
+              <div class="hud-pill" id="customWorldPill">
+                <span class="hud-badge"><i></i>Playable · 3D</span>
+                <button type="button" id="customReload" title="Reload playable build">↻</button>
+                <button
+                  type="button"
+                  id="customSwitchV2"
+                  title="Switch to declarative World Editor (Engine v2)"
+                >
+                  Engine v2
+                </button>
+                <button type="button" id="customFiles" title="Open project folder">Files</button>
+                <button type="button" id="customExport" title="Export playable web build">
+                  Export
+                </button>
+              </div>
+              <button
+                type="button"
+                id="customChatBtn"
+                aria-label="Open chat with B.O.B."
+                title="Open chat with B.O.B. (Tab)"
+              >
+                <span class="bob-dot"></span>
+                <span>B.O.B.</span>
+                <kbd>Tab</kbd>
+              </button>
+            </div>
+            <button
+              type="button"
+              id="nativeExitFullscreen"
+              hidden
+              aria-label="Exit fullscreen"
+              title="Exit fullscreen (Esc or F11)"
+            >
+              Exit fullscreen <kbd>F11</kbd>
+            </button>
+            <div id="worldBar" hidden role="toolbar" aria-label="Window and studio controls">
+              <button type="button" id="worldProjects" title="Browse or switch projects">
+                Projects
+              </button>
+              <button
+                type="button"
+                id="worldSettings"
+                aria-label="Open general settings"
+                title="General settings (Ctrl+,)"
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                id="worldFullscreen"
+                aria-label="Enter fullscreen"
+                title="Toggle fullscreen (F11)"
+              >
+                Fullscreen
+              </button>
+              <button
+                type="button"
+                id="worldQuit"
+                class="danger-ghost"
+                aria-label="Exit Grotto Studio Local"
+                title="Exit Grotto Studio Local"
+              >
+                Exit
+              </button>
+            </div>
             <div id="sceneInfo" role="status"></div>
           </div>
           <div class="scene-foot"><span id="version"></span></div>
@@ -126,6 +215,238 @@
         </section>
       </main>
     </div>
+
+    <div id="settingsBackdrop" hidden>
+      <div
+        id="settingsModal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settingsHeading"
+      >
+        <div class="settings-head">
+          <div>
+            <h2 id="settingsHeading">Settings</h2>
+            <p class="settings-sub" id="settingsVersion">Grotto Studio Local</p>
+          </div>
+          <button type="button" id="closeSettings" aria-label="Close settings">×</button>
+        </div>
+        <div class="settings-body">
+          <nav class="settings-nav" role="tablist" aria-label="Settings sections">
+            <button type="button" role="tab" aria-selected="true" data-settings-tab="general">
+              General
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-settings-tab="providers">
+              AI Providers
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-settings-tab="world">
+              World &amp; Graphics
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-settings-tab="shortcuts">
+              Shortcuts
+            </button>
+          </nav>
+          <div class="settings-content">
+            <section class="settings-pane" data-settings-pane="general">
+              <div class="settings-group">
+                <h3>Window &amp; Fullscreen</h3>
+                <div class="settings-row">
+                  <div>
+                    <div class="settings-label">Window mode</div>
+                    <div class="settings-desc" id="settingsFullscreenState">Windowed</div>
+                  </div>
+                  <button type="button" id="settingsToggleFullscreen">Enter fullscreen</button>
+                </div>
+                <label class="settings-row settings-check">
+                  <div>
+                    <div class="settings-label">Open worlds in fullscreen automatically</div>
+                    <div class="settings-desc">
+                      Off by default so window controls stay visible. Press F11 anytime to toggle.
+                    </div>
+                  </div>
+                  <input type="checkbox" id="prefWorldFullscreen" />
+                </label>
+              </div>
+
+              <div class="settings-group">
+                <h3>Workspace</h3>
+                <div class="settings-row">
+                  <div class="settings-grow">
+                    <div class="settings-label">Local projects folder</div>
+                    <div class="settings-desc mono" id="settingsWorkspaceRoot">—</div>
+                  </div>
+                  <button type="button" id="settingsOpenWorkspace">Open folder</button>
+                </div>
+              </div>
+
+              <div class="settings-group" id="settingsProjectSection" hidden>
+                <h3>Current project</h3>
+                <form class="settings-rename" id="settingsRenameForm">
+                  <label class="sr-only" for="settingsProjectName">Project name</label>
+                  <input
+                    id="settingsProjectName"
+                    maxlength="120"
+                    autocomplete="off"
+                    placeholder="Project name"
+                  />
+                  <button type="submit">Rename</button>
+                </form>
+                <div class="settings-actions-row">
+                  <button type="button" id="settingsRevealProject">Show files</button>
+                  <button type="button" id="settingsExportProject">Export playable web</button>
+                  <button type="button" id="settingsRemoveProject" class="danger-ghost">
+                    Remove from library
+                  </button>
+                </div>
+                <p class="settings-desc" id="settingsProjectStatus"></p>
+              </div>
+
+              <div class="settings-group">
+                <h3>Application</h3>
+                <div class="settings-actions-row">
+                  <button type="button" id="settingsOpenCloud">Open Grotto Cloud ↗</button>
+                  <button type="button" id="settingsQuitApp" class="danger">
+                    Exit Grotto Studio Local
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-pane" data-settings-pane="providers" hidden>
+              <div class="settings-group">
+                <div class="settings-group-head">
+                  <h3>Default Agent &amp; Model</h3>
+                  <button type="button" id="settingsRefreshProviders">Refresh status</button>
+                </div>
+                <div class="settings-grid">
+                  <label>
+                    <span>Default provider</span>
+                    <select id="settingsProvider">
+                      <option value="codex">Codex</option>
+                      <option value="antigravity">Antigravity</option>
+                      <option value="claude-code">Claude Code</option>
+                    </select>
+                  </label>
+                  <label id="settingsModelRow">
+                    <span>Model</span>
+                    <select id="settingsModel"></select>
+                  </label>
+                  <label id="settingsEffortRow">
+                    <span>Reasoning effort</span>
+                    <select id="settingsEffort"></select>
+                  </label>
+                </div>
+              </div>
+              <div class="settings-group">
+                <h3>Connections</h3>
+                <div id="settingsProviderCards" class="provider-cards"></div>
+                <form id="settingsGoogleCode" class="settings-code-form" hidden>
+                  <label>
+                    Google sign-in code
+                    <input
+                      id="settingsAuthCode"
+                      type="password"
+                      autocomplete="off"
+                      maxlength="4096"
+                    />
+                  </label>
+                  <button type="submit" class="primary">Finish sign-in</button>
+                </form>
+              </div>
+            </section>
+
+            <section class="settings-pane" data-settings-pane="world" hidden>
+              <div class="settings-group">
+                <h3>3D World Renderer</h3>
+                <div class="settings-row">
+                  <div class="settings-grow">
+                    <div class="settings-label">Runtime selection</div>
+                    <div class="settings-desc" id="settingsWorldRuntimeDesc">
+                      Auto runs the compiled Three.js game when a world contains custom code under
+                      src/, and Rust + WebGPU Engine v2 for declarative worlds.
+                    </div>
+                  </div>
+                  <select id="settingsWorldRenderer" aria-label="3D World renderer">
+                    <option value="auto">Auto (recommended)</option>
+                    <option value="playable">Playable build (Three.js)</option>
+                    <option value="v2">World editor (Engine v2)</option>
+                  </select>
+                </div>
+                <p class="settings-desc" id="settingsWorldCurrentInfo"></p>
+              </div>
+
+              <div class="settings-group">
+                <h3>Sky &amp; Atmosphere</h3>
+                <div class="settings-row">
+                  <div>
+                    <div class="settings-label">Sky style</div>
+                    <div class="settings-desc">Applies live to Engine v2 3D worlds.</div>
+                  </div>
+                  <select id="settingsSky" aria-label="Sky style">
+                    <option value="auto">Auto</option>
+                    <option value="realistic">Realistic</option>
+                    <option value="stylized">Stylized</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-pane" data-settings-pane="shortcuts" hidden>
+              <div class="settings-group">
+                <h3>Navigation &amp; Window</h3>
+                <dl class="shortcut-list">
+                  <div>
+                    <dt>Toggle fullscreen</dt>
+                    <dd><kbd>F11</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Exit fullscreen</dt>
+                    <dd><kbd>Alt</kbd> + <kbd>Enter</kbd> or <kbd>Esc</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Open general settings</dt>
+                    <dd><kbd>Ctrl</kbd> + <kbd>,</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Open B.O.B. chat in world</dt>
+                    <dd><kbd>Tab</kbd> or <kbd>/</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Close active panel / release mouse</dt>
+                    <dd><kbd>Esc</kbd></dd>
+                  </div>
+                </dl>
+              </div>
+              <div class="settings-group">
+                <h3>World Controls</h3>
+                <dl class="shortcut-list">
+                  <div>
+                    <dt>Move</dt>
+                    <dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Jump / Fly up</dt>
+                    <dd><kbd>Space</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Sprint / Fly down</dt>
+                    <dd><kbd>Shift</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Interact</dt>
+                    <dd><kbd>E</kbd></dd>
+                  </div>
+                  <div>
+                    <dt>Toggle camera view</dt>
+                    <dd><kbd>V</kbd></dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="notice" role="alert" hidden>
       <span></span><button id="dismiss" aria-label="Dismiss message">×</button>
     </div>

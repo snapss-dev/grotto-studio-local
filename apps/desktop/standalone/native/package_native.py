@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent))
 from package import ASSETS, CODEX, NOTICES, fetch
 
-VERSION = "0.3.0-preview.1"
+VERSION = "0.3.1-preview.1"
 NODE = "26.14.0"
 NODE_ARCHIVES = {
     ("win", "x64"): ("win-x64.zip", "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c"),
@@ -90,7 +90,7 @@ def package():
         import plistlib
         with (app/"Contents/Info.plist").open("wb") as f: plistlib.dump({
             "CFBundleName":"Grotto Studio Local","CFBundleIdentifier":"xyz.enterthegrotto.studio.local","CFBundlePackageType":"APPL",
-            "CFBundleExecutable":binary,"CFBundleShortVersionString":"0.3.0","CFBundleVersion":"3001",
+            "CFBundleExecutable":binary,"CFBundleShortVersionString":"0.3.1","CFBundleVersion":"3101",
             "CFBundleURLTypes":[{"CFBundleURLSchemes":["grotto-studio-local"]}],"NSHighResolutionCapable":True,
         },f)
         subprocess.run(["codesign","--force","--deep","--sign","-",str(app)],check=True)

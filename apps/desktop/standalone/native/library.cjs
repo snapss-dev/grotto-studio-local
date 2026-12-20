@@ -35,7 +35,7 @@ function openLibrary(data, store) {
     save(input) {
       for (const [key, value] of Object.entries(input)) {
         if (
-          !/^(active|provider|model|effort|sky|appearance|draft:(?:new|l[pt][a-z0-9]{32})|thread:lp[a-z0-9]{32})$/.test(
+          !/^(active|provider|model|effort|sky|appearance|worldFullscreen|worldRenderer|authoringMode|draft:(?:new|l[pt][a-z0-9]{32})|thread:lp[a-z0-9]{32})$/.test(
             key,
           ) ||
           typeof value !== "string"
