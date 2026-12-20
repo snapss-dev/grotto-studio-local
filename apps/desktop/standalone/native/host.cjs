@@ -128,6 +128,21 @@ async function start({ resources = __dirname, data, root, drivers } = {}) {
           .on("error", () => res.destroy())
           .pipe(res);
       }
+      const worldScriptMatch = req.method === "GET" && /^world-script\/([a-z0-9]+)$/.exec(name);
+      if (worldScriptMatch) {
+        const qIndex = String(req.url).indexOf("?");
+        const qs = qIndex >= 0 ? String(req.url).slice(qIndex) : "";
+        const upstream = await fetch(
+          gateway.origin + "/local/v1/projects/" + worldScriptMatch[1] + "/world-script" + qs,
+          { headers: { Authorization: "Bearer " + gateway.token } },
+        );
+        const text = await upstream.text();
+        res.writeHead(upstream.status, {
+          "Content-Type":
+            upstream.headers.get("content-type") || "text/javascript; charset=utf-8",
+        });
+        return res.end(text);
+      }
       if (req.headers["x-studio-client"] !== "1") return send(res, 403, {});
       if (req.method === "GET" && name === "session")
         return send(res, 200, {

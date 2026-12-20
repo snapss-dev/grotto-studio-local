@@ -38,8 +38,6 @@ let subscription,
   googleFlow,
   checking,
   currentWorld,
-  worldViewOverride = null,
-  activeWorldRenderer = "v2",
   runActivity = null,
   nativeFullscreen = false,
   removeConfirmArmed = false,
@@ -129,8 +127,6 @@ function updateFullscreenUi() {
   $("worldFullscreen").textContent = isFull ? "Exit full" : "Fullscreen";
   $("worldFullscreen").setAttribute("aria-label", isFull ? "Exit fullscreen" : "Enter fullscreen");
   $("worldFullscreen").setAttribute("aria-pressed", String(isFull));
-  $("nativeExitFullscreen").hidden =
-    !isFull || !$("browserWorld").hidden || !document.body.classList.contains("immersive");
   $("settingsFullscreenState").textContent = isFull ? "Fullscreen (borderless)" : "Windowed";
   $("settingsToggleFullscreen").textContent = isFull ? "Exit fullscreen" : "Enter fullscreen";
 }
@@ -205,10 +201,6 @@ const view = viewport($("browserWorld"), {
   },
   exitFullscreen: () => setNativeFullscreen(false),
   openSettings: () => openSettings("general"),
-  switchToPlayable: () => {
-    worldViewOverride = "playable";
-    refreshPreview().catch(fail);
-  },
   onSkyChange: (value) => {
     $("settingsSky").value = value;
   },
@@ -251,10 +243,6 @@ function showChat(open) {
 function immersive(world) {
   document.body.classList.toggle("immersive", world);
   $("worldBar").hidden = !world;
-  if (!world) {
-    $("customWorldHud").hidden = true;
-    $("nativeExitFullscreen").hidden = true;
-  }
   // Never lock into fullscreen automatically unless the user opted in via Settings.
   if (world && prefs.worldFullscreen === "1") {
     setNativeFullscreen(true);
@@ -339,7 +327,6 @@ function clearProject() {
   project = null;
   thread = null;
   currentWorld = null;
-  worldViewOverride = null;
   view.suspend();
   $("game").removeAttribute("src");
   $("game").hidden = true;
@@ -412,7 +399,6 @@ async function openProject(id, wanted) {
   if (switched) {
     view.suspend();
     currentWorld = null;
-    worldViewOverride = null;
     $("sceneInfo").textContent = "Opening project…";
     $("game").removeAttribute("src");
   }
@@ -460,13 +446,6 @@ async function openProject(id, wanted) {
   if (activeRun) watch(activeRun.id, epoch).catch(fail);
 }
 
-function resolvedWorldRenderer(data) {
-  if (worldViewOverride === "playable" || worldViewOverride === "v2") return worldViewOverride;
-  const mode = prefs.worldRenderer || "auto";
-  if (mode === "playable" || mode === "v2") return mode;
-  return data.customRuntime ? "playable" : "v2";
-}
-
 async function refreshPreview(position) {
   if (!project) return;
   const id = project.id,
@@ -482,33 +461,21 @@ async function refreshPreview(position) {
         ? currentWorld.files
         : (await api(projectPath() + "/files")).files;
     if (epoch !== previewEpoch || project?.id !== id) return;
+    data.scriptUrl =
+      data.hasScript || data.customRuntime
+        ? "world-script/" + id + "?rev=" + encodeURIComponent(data.revision.slice(0, 12))
+        : null;
     currentWorld = data;
     revision = data.revision;
-    activeWorldRenderer = resolvedWorldRenderer(data);
-    if (activeWorldRenderer === "playable") {
-      view.suspend();
-      $("browserWorld").hidden = true;
-      $("customWorldHud").hidden = false;
-      $("sceneInfo").textContent = "Loading playable build…";
-      const { url } = await api(projectPath() + "/play", {});
-      if (epoch !== previewEpoch || project?.id !== id) return;
-      const versioned = url + "?rev=" + encodeURIComponent(data.revision.slice(0, 12));
-      if ($("game").getAttribute("src") !== versioned) $("game").src = versioned;
-      $("game").hidden = false;
-      $("sceneInfo").textContent = "";
-    } else {
-      $("game").removeAttribute("src");
-      $("game").hidden = true;
-      $("customWorldHud").hidden = true;
-      $("browserWorld").hidden = false;
-      $("sceneInfo").textContent = "";
-      view.show(id, thread?.id, data, !$("chatPanel").hidden, !!running || starting, runActivity);
-    }
+    $("game").removeAttribute("src");
+    $("game").hidden = true;
+    $("browserWorld").hidden = false;
+    $("sceneInfo").textContent = "";
+    view.show(id, thread?.id, data, !$("chatPanel").hidden, !!running || starting, runActivity);
     updateFullscreenUi();
     syncSettingsUi();
   } else {
     view.suspend();
-    $("customWorldHud").hidden = true;
     const hasFiles =
       project.latestRunId ||
       (await api(projectPath() + "/files")).files.some((file) => file.path === "index.html");
@@ -924,7 +891,6 @@ function syncSettingsUi() {
   $("settingsWorkspaceRoot").textContent = session.root || "Grotto Studio";
   $("prefWorldFullscreen").checked = prefs.worldFullscreen === "1";
   $("settingsSky").value = view.getSky();
-  $("settingsWorldRenderer").value = prefs.worldRenderer || "auto";
   const hasProject = Boolean(project);
   $("settingsProjectSection").hidden = !hasProject;
   removeConfirmArmed = false;
@@ -932,15 +898,6 @@ function syncSettingsUi() {
   if (hasProject) {
     $("settingsProjectName").value = project.name;
     $("settingsProjectStatus").textContent = project.folder ? "Folder: " + project.folder : "";
-  }
-  if (project?.creationKind === "worlds" && currentWorld) {
-    $("settingsWorldCurrentInfo").textContent = currentWorld.customRuntime
-      ? `Current world (${project.name}) has custom code in src/ — currently rendering with ${
-          activeWorldRenderer === "playable" ? "Playable Three.js runtime" : "Engine v2 WebGPU"
-        }.`
-      : `Current world (${project.name}) is a declarative Engine v2 world (world/world.json + world/engine-v2.json).`;
-  } else {
-    $("settingsWorldCurrentInfo").textContent = "";
   }
   updateFullscreenUi();
 }
@@ -995,15 +952,6 @@ on("worldProjects", "click", () => toggleLibrary(!$("library").classList.contain
 on("worldSettings", "click", () => openSettings("general"));
 on("worldFullscreen", "click", () => toggleNativeFullscreen());
 on("worldQuit", "click", () => quitApp());
-on("nativeExitFullscreen", "click", () => setNativeFullscreen(false));
-on("customReload", "click", () => refreshPreview());
-on("customSwitchV2", "click", () => {
-  worldViewOverride = "v2";
-  refreshPreview();
-});
-on("customFiles", "click", () => api(projectPath() + "/reveal", {}));
-on("customExport", "click", () => exportCurrentProject());
-on("customChatBtn", "click", () => showChat($("chatPanel").hidden));
 on("closeChat", "click", () => showChat(false));
 
 // Settings modal interactions
@@ -1066,13 +1014,6 @@ on("settingsSky", "change", () => {
   const next = $("settingsSky").value;
   view.setSky(next);
   preference("sky", next);
-});
-on("settingsWorldRenderer", "change", () => {
-  const next = $("settingsWorldRenderer").value;
-  worldViewOverride = null;
-  preference("worldRenderer", next);
-  if (project?.creationKind === "worlds") refreshPreview().catch(fail);
-  syncSettingsUi();
 });
 on("settingsGoogleCode", "submit", async (event) => {
   event.preventDefault();

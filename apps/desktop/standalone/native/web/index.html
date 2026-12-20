@@ -89,42 +89,6 @@
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               hidden
             ></iframe>
-            <div id="customWorldHud" hidden>
-              <div class="hud-pill" id="customWorldPill">
-                <span class="hud-badge"><i></i>Playable · 3D</span>
-                <button type="button" id="customReload" title="Reload playable build">↻</button>
-                <button
-                  type="button"
-                  id="customSwitchV2"
-                  title="Switch to declarative World Editor (Engine v2)"
-                >
-                  Engine v2
-                </button>
-                <button type="button" id="customFiles" title="Open project folder">Files</button>
-                <button type="button" id="customExport" title="Export playable web build">
-                  Export
-                </button>
-              </div>
-              <button
-                type="button"
-                id="customChatBtn"
-                aria-label="Open chat with B.O.B."
-                title="Open chat with B.O.B. (Tab)"
-              >
-                <span class="bob-dot"></span>
-                <span>B.O.B.</span>
-                <kbd>Tab</kbd>
-              </button>
-            </div>
-            <button
-              type="button"
-              id="nativeExitFullscreen"
-              hidden
-              aria-label="Exit fullscreen"
-              title="Exit fullscreen (Esc or F11)"
-            >
-              Exit fullscreen <kbd>F11</kbd>
-            </button>
             <div id="worldBar" hidden role="toolbar" aria-label="Window and studio controls">
               <button type="button" id="worldProjects" title="Browse or switch projects">
                 Projects
@@ -356,30 +320,11 @@
 
             <section class="settings-pane" data-settings-pane="world" hidden>
               <div class="settings-group">
-                <h3>3D World Renderer</h3>
-                <div class="settings-row">
-                  <div class="settings-grow">
-                    <div class="settings-label">Runtime selection</div>
-                    <div class="settings-desc" id="settingsWorldRuntimeDesc">
-                      Auto runs the compiled Three.js game when a world contains custom code under
-                      src/, and Rust + WebGPU Engine v2 for declarative worlds.
-                    </div>
-                  </div>
-                  <select id="settingsWorldRenderer" aria-label="3D World renderer">
-                    <option value="auto">Auto (recommended)</option>
-                    <option value="playable">Playable build (Three.js)</option>
-                    <option value="v2">World editor (Engine v2)</option>
-                  </select>
-                </div>
-                <p class="settings-desc" id="settingsWorldCurrentInfo"></p>
-              </div>
-
-              <div class="settings-group">
                 <h3>Sky &amp; Atmosphere</h3>
                 <div class="settings-row">
                   <div>
                     <div class="settings-label">Sky style</div>
-                    <div class="settings-desc">Applies live to Engine v2 3D worlds.</div>
+                    <div class="settings-desc">Applies live to 3D worlds in Engine v2.</div>
                   </div>
                   <select id="settingsSky" aria-label="Sky style">
                     <option value="auto">Auto</option>

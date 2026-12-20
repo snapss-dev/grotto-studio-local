@@ -137,13 +137,14 @@ try {
   await page.locator('[data-studio-exit-fullscreen="true"]').first().click();
   await page.waitForFunction(() => !document.body.classList.contains("fullscreen"));
 
-  // General Settings modal opens, switches tabs, and closes cleanly with Escape.
+  // General Settings modal opens, switches tabs, and closes cleanly with Escape (single-engine, no renderer dropdown).
   await page.locator("#worldSettings").click();
   await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "visible" });
   await page.getByRole("tab", { name: "AI Providers" }).click();
   await page.locator("#settingsProviderCards").waitFor({ state: "visible" });
   await page.getByRole("tab", { name: "World & Graphics" }).click();
-  await page.locator("#settingsWorldRenderer").waitFor({ state: "visible" });
+  await page.locator("#settingsSky").waitFor({ state: "visible" });
+  NodeAssert.equal(await page.locator("#settingsWorldRenderer").count(), 0);
   await page.keyboard.press("Escape");
   NodeAssert.equal(await page.getByRole("dialog", { name: "Settings" }).isVisible(), false);
 
@@ -198,20 +199,55 @@ try {
   await page.keyboard.press("Escape");
   NodeAssert.equal(await page.getByRole("dialog", { name: "Chat with B.O.B." }).isVisible(), false);
 
-  // Adding a custom src module switches the 3D World automatically to its compiled Three.js playable build.
+  // Adding custom procedural src/ code executes natively inside Engine v2 (single WebGPU viewport, no #game iframe).
   const customDir = NodePath.join(workspace, "Pine Valley", "src", "city");
   NodeFS.mkdirSync(customDir, { recursive: true });
-  NodeFS.writeFileSync(NodePath.join(customDir, "marker.ts"), "export const CUSTOM_MARKER = 1;\n");
-  await page.locator("#worldSettings").click();
-  await page.getByRole("tab", { name: "World & Graphics" }).click();
-  await page.locator("#settingsWorldRenderer").selectOption("playable");
-  await page.keyboard.press("Escape");
-  await page.locator("#customWorldPill").waitFor({ state: "visible" });
-  await page.waitForFunction(
-    () => !document.querySelector("#game").hidden && document.querySelector("#game").src.includes(".localhost:"),
+  NodeFS.writeFileSync(
+    NodePath.join(customDir, "marker.ts"),
+    [
+      "export function installMarker(app: GrottoThreeApp): void {",
+      "  const THREE = app.THREE as {",
+      "    Mesh: new (g: unknown, m: unknown) => GrottoMesh;",
+      "    BoxGeometry: new (w: number, h: number, d: number) => unknown;",
+      "    MeshStandardMaterial: new (o: { color: number }) => unknown;",
+      "  };",
+      "  const box = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 2), new THREE.MeshStandardMaterial({ color: 0xff8833 }));",
+      "  box.position.set(0, 3, -6);",
+      "  app.scene.add(box);",
+      "}",
+    ].join("\n") + "\n",
   );
-  await page.locator("#customSwitchV2").click();
-  await page.getByRole("button", { name: "Play custom build" }).waitFor({ state: "visible" });
+  const gameEntryPath = NodePath.join(workspace, "Pine Valley", "src", "game.ts");
+  NodeFS.writeFileSync(
+    gameEntryPath,
+    [
+      'import { installMarker } from "./city/marker";',
+      "void window.Grotto3D.boot(({ THREE, kit }) => {",
+      "  const app = kit.createApp(THREE, { mode: '3d' });",
+      "  installMarker(app);",
+      "  return app;",
+      "});",
+    ].join("\n") + "\n",
+  );
+  const scriptResponsePromise = page.waitForResponse(
+    (res) => res.url().includes("/world-script/"),
+    { timeout: 25000 },
+  );
+  await page.reload();
+  const scriptRes = await scriptResponsePromise;
+  NodeAssert.equal(
+    scriptRes.status(),
+    200,
+    "world-script failed: " + scriptRes.status() + " " + (await scriptRes.text()),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector('[data-world-engine="v2-wgpu"]')?.getAttribute("aria-busy") === "false" &&
+      document.querySelector("[data-world-viewport] canvas")?.width > 10 &&
+      document.querySelector("#game")?.hidden === true,
+    {},
+    { timeout: 45000 },
+  );
 
   // Creating a 2D Studio project still works from the World tools menu.
   const toolsBtn = page.getByRole("button", { name: "World tools", exact: true });
@@ -223,7 +259,7 @@ try {
   await page.getByRole("button", { name: "Create game", exact: true }).click();
   await page.getByText("Studio · 2D", { exact: true }).waitFor();
   console.log(
-    "Rust WebView2: windowed default, fullscreen enter/exit, General Settings, Exit button, custom-code World playback, beacon/terrain edits, draft restore, and 2D Studio all verified.",
+    "Rust WebView2: windowed default, fullscreen enter/exit, General Settings, Exit button, native Engine v2 world-script execution, beacon/terrain edits, draft restore, and 2D Studio all verified.",
   );
 } finally {
   await close();
