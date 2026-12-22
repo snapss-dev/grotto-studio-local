@@ -1,266 +1,194 @@
-import * as NodeAssert from "node:assert/strict";
-import * as NodeChildProcess from "node:child_process";
-import * as NodeEvents from "node:events";
-import * as NodeFS from "node:fs";
-import * as NodeNet from "node:net";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-import * as NodeModule from "node:module";
-import * as NodeTimersPromises from "node:timers/promises";
+// Opens the real Studio window in a throwaway profile and uses it the way a person would.
+// It never starts a build: Antigravity keeps its sign-in outside of the profile, so on a computer where someone is
+// signed in a build would use their account.
+//   node windows-smoke.mjs <path to grotto-studio-local.exe>
+// GROTTO_STUDIO_TEST_PLAYWRIGHT names a playwright-core to use, GROTTO_STUDIO_QA_ROOT a folder for the profile.
+import * as assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createRequire } from "node:module";
+import { setTimeout as sleep } from "node:timers/promises";
 
-const { chromium } = NodeModule.createRequire(import.meta.url)(
-  process.env.GROTTO_STUDIO_TEST_PLAYWRIGHT || "playwright-core",
-);
-const executable = NodePath.resolve(process.argv[2]);
-const scratch = NodeFS.mkdtempSync(
-  NodePath.join(process.env.GROTTO_STUDIO_QA_ROOT || NodeOS.tmpdir(), "worlds-native-"),
-);
-const profile = NodePath.join(scratch, "client"),
-  workspace = NodePath.join(scratch, "projects");
+const { chromium } = createRequire(import.meta.url)(process.env.GROTTO_STUDIO_TEST_PLAYWRIGHT || "playwright-core");
+const executable = path.resolve(process.argv[2]);
+const scratch = fs.mkdtempSync(path.join(process.env.GROTTO_STUDIO_QA_ROOT || os.tmpdir(), "studio-smoke-"));
+const projects = path.join(scratch, "projects");
 const env = {
   ...process.env,
-  APPDATA: NodePath.join(scratch, "roaming"),
-  CODEX_HOME: NodePath.join(scratch, "codex"),
-  GROTTO_CLIENT_DATA: profile,
-  GROTTO_STUDIO_HOME: workspace,
+  APPDATA: path.join(scratch, "roaming"),
+  CODEX_HOME: path.join(scratch, "codex"),
+  GROTTO_CLIENT_DATA: path.join(scratch, "client"),
+  GROTTO_STUDIO_HOME: projects,
 };
-for (const key of [
-  "OPENAI_API_KEY",
-  "ANTHROPIC_API_KEY",
-  "NODE_OPTIONS",
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-])
+for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "NODE_OPTIONS", "CODEX_INTERNAL_ORIGINATOR_OVERRIDE"])
   delete env[key];
-NodeFS.mkdirSync(env.CODEX_HOME, { recursive: true });
-const listener = NodeNet.createServer();
-listener.listen(0, "127.0.0.1");
-await NodeEvents.once(listener, "listening");
-const port = listener.address().port;
-await new Promise((resolve) => listener.close(resolve));
-env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS =
-  "--remote-debugging-port=" + port + " --remote-debugging-address=127.0.0.1";
+fs.mkdirSync(env.CODEX_HOME, { recursive: true });
+
+const listener = net.createServer().listen(0, "127.0.0.1");
+await once(listener, "listening");
+const { port } = listener.address();
+listener.close();
+env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`;
+
+const problems = [];
 let child, browser, page;
+
 async function open() {
-  child = NodeChildProcess.spawn(executable, [], { env, stdio: "ignore", windowsHide: true });
-  for (let i = 0; i < 160; i++) {
-    try {
-      if (!browser)
-        browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 800 });
-      page = browser
-        .contexts()
-        .flatMap((c) => c.pages())
-        .find((p) => /^http:\/\/127\.0\.0\.1:\d+\/studio\//.test(p.url()));
-      if (page) break;
-    } catch {
-      /* wait for WebView2 */
-    }
-    await NodeTimersPromises.setTimeout(150);
+  child = spawn(executable, [], { env, stdio: "ignore" });
+  for (const until = Date.now() + 60_000; !page && Date.now() < until; await sleep(150)) {
+    browser ||= await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 1500 }).catch(() => null);
+    page = browser
+      ?.contexts()
+      .flatMap((context) => context.pages())
+      .find((candidate) => /^http:\/\/127\.0\.0\.1:\d+\/studio\//.test(candidate.url()));
   }
-  NodeAssert.ok(
-    page,
-    "Packaged Rust window did not start. " +
-      (NodeFS.existsSync(NodePath.join(profile, "startup.log"))
-        ? NodeFS.readFileSync(NodePath.join(profile, "startup.log"), "utf8").slice(-350)
-        : ""),
-  );
-  page.setDefaultTimeout(25000);
-  page.on("pageerror", (e) =>
-    console.error("Window error:", e.message.replace(/\/studio\/[a-f0-9]+/g, "/studio/[local]")),
-  );
-  await page.waitForFunction(
-    () => !document.querySelector("#create")?.disabled && document.readyState === "complete",
-  );
+  assert.ok(page, "The Studio window did not open.");
+  page.setDefaultTimeout(25_000);
+  page.on("pageerror", (error) => problems.push(error.message));
 }
-async function close() {
-  if (!child) return;
-  const closed = NodeEvents.once(child, "exit");
-  const request = NodeChildProcess.spawn(
-    "powershell.exe",
-    ["-NoProfile", "-Command", "(Get-Process -Id " + child.pid + ").CloseMainWindow() | Out-Null"],
-    { windowsHide: true },
-  );
-  await NodeEvents.once(request, "exit");
-  await Promise.race([
-    closed,
-    NodeTimersPromises.setTimeout(10000).then(() => {
-      if (child?.exitCode === null) child.kill();
-    }),
-  ]);
-  await browser?.close().catch(() => {});
-  child = null;
-  browser = null;
-  page = null;
+
+/** Closes the window by its own button and waits until Studio has quit. */
+async function quit() {
+  const gone = once(child, "exit").then(() => true);
+  spawn("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${child.pid}).CloseMainWindow()`], { stdio: "ignore" });
+  assert.ok(await Promise.race([gone, sleep(12_000)]), "Studio did not close.");
+  await browser.close().catch(() => {});
+  child = browser = page = null;
 }
-try {
-  await open();
-  await page.getByRole("textbox", { name: "Project name" }).fill("Pine Valley");
-  await page.getByRole("button", { name: "Create world", exact: true }).click();
-  await page.getByRole("button", { name: "World tools", exact: true }).waitFor();
-  const info = page.locator("#sceneInfo");
-  await page
-    .waitForFunction(
-      () =>
-        document.querySelector('[data-world-engine="v2-wgpu"]')?.getAttribute("aria-busy") ===
-          "false" && document.querySelector("[data-world-viewport] canvas")?.width > 10,
-      {},
-      { timeout: 45000 },
-    )
-    .catch(async () => {
-      throw Error(
-        "World viewport: " +
-          (await info.textContent()) +
-          " " +
-          (await page.locator("#browserWorld [role=alert]").allTextContents()),
-      );
-    });
-  // Worlds fill the app window without locking the user in borderless fullscreen by default.
-  await page.waitForFunction(() => {
-    const bounds = document.querySelector("[data-world-viewport] canvas").getBoundingClientRect();
-    return (
-      bounds.x === 0 &&
-      bounds.y === 0 &&
-      bounds.width === innerWidth &&
-      bounds.height === innerHeight &&
-      !document.body.classList.contains("fullscreen")
-    );
-  });
-  NodeAssert.equal(await page.getByRole("region", { name: "Project chat" }).isVisible(), false);
-  NodeAssert.equal(
-    await page.getByRole("navigation", { name: "Your projects" }).isVisible(),
-    false,
-  );
 
-  // Fullscreen toggle and explicit Exit fullscreen pill work in both directions.
-  await page.locator("#worldFullscreen").click();
-  await page.waitForFunction(() => document.body.classList.contains("fullscreen"));
-  await page.locator('[data-studio-exit-fullscreen="true"]').first().waitFor({ state: "visible" });
-  await page.locator('[data-studio-exit-fullscreen="true"]').first().click();
-  await page.waitForFunction(() => !document.body.classList.contains("fullscreen"));
-
-  // General Settings modal opens, switches tabs, and closes cleanly with Escape (single-engine, no renderer dropdown).
-  await page.locator("#worldSettings").click();
-  await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "visible" });
-  await page.getByRole("tab", { name: "AI Providers" }).click();
-  await page.locator("#settingsProviderCards").waitFor({ state: "visible" });
-  await page.getByRole("tab", { name: "World & Graphics" }).click();
-  await page.locator("#settingsSky").waitFor({ state: "visible" });
-  NodeAssert.equal(await page.locator("#settingsWorldRenderer").count(), 0);
-  await page.keyboard.press("Escape");
-  NodeAssert.equal(await page.getByRole("dialog", { name: "Settings" }).isVisible(), false);
-
-  // World authoring quick edits save to world/engine-v2.json.
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Quick actions" }).click();
-  await page.getByRole("button", { name: /Place beacon/ }).click();
-  await page.getByText("Saved · v1", { exact: true }).waitFor();
-  const overlay = NodePath.join(workspace, "Pine Valley", "world", "engine-v2.json");
-  NodeAssert.equal(JSON.parse(NodeFS.readFileSync(overlay)).entities[0].name, "Trail beacon");
-  await page.getByRole("button", { name: "Quick actions" }).click();
-  await page.getByRole("button", { name: /Grade terrain/ }).click();
-  await page.getByText("Saved · v2", { exact: true }).waitFor();
-  NodeAssert.equal(JSON.parse(NodeFS.readFileSync(overlay)).terrainEdits.length, 1);
-
-  // B.O.B. chat and provider selection persist across relaunch.
-  await page.getByRole("button", { name: "Open chat with B.O.B.", exact: true }).click();
-  await page.getByRole("combobox", { name: "Provider", exact: true }).selectOption("antigravity");
-  await page.waitForFunction(() =>
-    /Antigravity/.test(document.querySelector("#account").textContent),
-  );
-  await page.getByRole("combobox", { name: "Provider", exact: true }).selectOption("claude-code");
-  await page.getByRole("button", { name: "Connect project tools" }).waitFor();
-  await page.getByRole("combobox", { name: "Provider", exact: true }).selectOption("codex");
-  await page
-    .getByRole("textbox", { name: "Message B.O.B.", exact: true })
-    .fill("Continue shaping this valley");
-  await page.waitForTimeout(200);
-
-  // Clean quit via the native Exit button.
-  const exited = NodeEvents.once(child, "exit");
-  await page.locator("#worldQuit").click();
-  await Promise.race([
-    exited,
-    NodeTimersPromises.setTimeout(10000).then(() => {
-      throw Error("Exit button did not close the native window.");
-    }),
-  ]);
-  await browser?.close().catch(() => {});
-  child = null;
-  browser = null;
-  page = null;
-
-  // Relaunch restores the saved world, version, and draft, and runs custom src/ worlds automatically.
-  await open();
-  await page.getByText("Saved · v2", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Open chat with B.O.B.", exact: true }).click();
-  NodeAssert.equal(
-    await page.getByRole("textbox", { name: "Message B.O.B.", exact: true }).inputValue(),
-    "Continue shaping this valley",
-  );
-  await page.keyboard.press("Escape");
-  NodeAssert.equal(await page.getByRole("dialog", { name: "Chat with B.O.B." }).isVisible(), false);
-
-  // Adding custom procedural src/ code executes natively inside Engine v2 (single WebGPU viewport, no #game iframe).
-  const customDir = NodePath.join(workspace, "Pine Valley", "src", "city");
-  NodeFS.mkdirSync(customDir, { recursive: true });
-  NodeFS.writeFileSync(
-    NodePath.join(customDir, "marker.ts"),
-    [
-      "export function installMarker(app: GrottoThreeApp): void {",
-      "  const THREE = app.THREE as {",
-      "    Mesh: new (g: unknown, m: unknown) => GrottoMesh;",
-      "    BoxGeometry: new (w: number, h: number, d: number) => unknown;",
-      "    MeshStandardMaterial: new (o: { color: number }) => unknown;",
-      "  };",
-      "  const box = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 2), new THREE.MeshStandardMaterial({ color: 0xff8833 }));",
-      "  box.position.set(0, 3, -6);",
-      "  app.scene.add(box);",
-      "}",
-    ].join("\n") + "\n",
-  );
-  const gameEntryPath = NodePath.join(workspace, "Pine Valley", "src", "game.ts");
-  NodeFS.writeFileSync(
-    gameEntryPath,
-    [
-      'import { installMarker } from "./city/marker";',
-      "void window.Grotto3D.boot(({ THREE, kit }) => {",
-      "  const app = kit.createApp(THREE, { mode: '3d' });",
-      "  installMarker(app);",
-      "  return app;",
-      "});",
-    ].join("\n") + "\n",
-  );
-  const scriptResponsePromise = page.waitForResponse(
-    (res) => res.url().includes("/world-script/"),
-    { timeout: 25000 },
-  );
-  await page.reload();
-  const scriptRes = await scriptResponsePromise;
-  NodeAssert.equal(
-    scriptRes.status(),
-    200,
-    "world-script failed: " + scriptRes.status() + " " + (await scriptRes.text()),
-  );
-  await page.waitForFunction(
+const worldReady = () =>
+  page.waitForFunction(
     () =>
       document.querySelector('[data-world-engine="v2-wgpu"]')?.getAttribute("aria-busy") === "false" &&
-      document.querySelector("[data-world-viewport] canvas")?.width > 10 &&
-      document.querySelector("#game")?.hidden === true,
+      document.querySelector("[data-world-viewport] canvas")?.width > 10,
     {},
-    { timeout: 45000 },
+    { timeout: 60_000 },
   );
+const saved = (count) => page.waitForFunction((wanted) => window.saves >= wanted, count);
+/** Whether ground shaped by hand is in the saved World. */
+const shaped = () =>
+  page.evaluate(async () => {
+    const read = async (url, headers) => (await fetch(url, { headers })).json();
+    const { origin, token, preferences } = await read("session", { "X-Studio-Client": "1" });
+    const world = origin + "/local/v1/projects/" + preferences.active + "/world-editor";
+    return JSON.stringify(await read(world, { Authorization: "Bearer " + token })).includes('"brush-');
+  });
 
-  // Creating a 2D Studio project still works from the World tools menu.
-  const toolsBtn = page.getByRole("button", { name: "World tools", exact: true });
-  if ((await toolsBtn.getAttribute("aria-expanded")) !== "true") await toolsBtn.click();
-  await page.getByRole("button", { name: "New world", exact: true }).click();
-  await page.getByRole("radio", { name: /Studio/ }).click();
-  await page.getByRole("textbox", { name: "Project name" }).fill("Orbit");
-  await page.getByRole("combobox", { name: "Game format" }).selectOption("html5");
-  await page.getByRole("button", { name: "Create game", exact: true }).click();
-  await page.getByText("Studio · 2D", { exact: true }).waitFor();
-  console.log(
-    "Rust WebView2: windowed default, fullscreen enter/exit, General Settings, Exit button, native Engine v2 world-script execution, beacon/terrain edits, draft restore, and 2D Studio all verified.",
+try {
+  // The first start: something to type an idea into, and both kinds of project.
+  await open();
+  await page.locator("#welcome").waitFor();
+  await page.getByRole("radio", { name: /Studio/ }).first().waitFor();
+
+  // A World needs no account. It fills the window, which stays a window.
+  await page.locator("#startEmpty").click();
+  await worldReady();
+  const world = path.join(projects, fs.readdirSync(projects).find((name) => !name.startsWith(".")));
+  const [canvas, size] = [
+    await page.locator("[data-world-viewport] canvas").boundingBox(),
+    await page.evaluate(() => [innerWidth, innerHeight]),
+  ];
+  assert.deepEqual([canvas.x, canvas.y, canvas.width, canvas.height], [0, 0, ...size]);
+  for (const next of ["Exit fullscreen", "Fullscreen"]) {
+    await page.keyboard.press("F11");
+    await page.waitForFunction((label) => document.querySelector("#headerFullscreen").ariaLabel === label, next);
+  }
+
+  // Settings open with the keyboard, show every page, and close with Escape.
+  await page.keyboard.press("Control+,");
+  for (const tab of ["ai", "world", "shortcuts", "general"]) {
+    await page.locator("#tab-" + tab).click();
+    await page.locator("#pane-" + tab).waitFor();
+  }
+  await page.keyboard.press("Escape");
+  await page.locator("#settingsModal").waitFor({ state: "hidden" });
+
+  // What is changed by hand is saved, and so is taking it back.
+  await page.evaluate(() => {
+    window.saves = 0;
+    const fetching = window.fetch;
+    window.fetch = async (...words) => {
+      const answer = await fetching(...words);
+      if (/\/world-editor$/.test(String(words[0]?.url || words[0])) && words[1]?.method === "POST" && answer.ok)
+        window.saves += 1;
+      return answer;
+    };
+  });
+  await page.getByRole("button", { name: "Edit world" }).first().click();
+  await page.getByRole("button", { name: "Terrain brush tool" }).click();
+  await page.mouse.move(size[0] / 2, size[1] / 2);
+  await page.mouse.down();
+  await sleep(500);
+  await page.mouse.up();
+  await saved(1);
+  assert.equal(await shaped(), true);
+  await page.getByRole("button", { name: "Undo edit" }).click();
+  await saved(2);
+  assert.equal(await shaped(), false);
+  await page.getByRole("button", { name: "Return to walk mode" }).click();
+
+  // Half a message is still there after Studio was closed, in the same World.
+  await page.locator("[data-world-viewport] canvas").focus();
+  await page.keyboard.press("Tab");
+  await page.locator("#prompt").fill("Continue shaping this valley");
+  await sleep(700);
+  await page.keyboard.press("Escape");
+  await quit();
+  await open();
+  await worldReady();
+  assert.equal(await page.locator("#prompt").inputValue(), "Continue shaping this valley");
+
+  // A World's own script runs in the same engine.
+  fs.mkdirSync(path.join(world, "src", "city"), { recursive: true });
+  fs.writeFileSync(
+    path.join(world, "src", "city", "marker.ts"),
+    `export function installMarker(app: GrottoThreeApp): void {
+  const THREE = app.THREE as {
+    Mesh: new (g: unknown, m: unknown) => GrottoMesh;
+    BoxGeometry: new (w: number, h: number, d: number) => unknown;
+    MeshStandardMaterial: new (o: { color: number }) => unknown;
+  };
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 2), new THREE.MeshStandardMaterial({ color: 0xff8833 }));
+  box.position.set(0, 3, -6);
+  app.scene.add(box);
+}
+`,
   );
+  fs.writeFileSync(
+    path.join(world, "src", "game.ts"),
+    `import { installMarker } from "./city/marker";
+void window.Grotto3D.boot(({ THREE, kit }) => {
+  const app = kit.createApp(THREE, { mode: '3d' });
+  installMarker(app);
+  return app;
+});
+`,
+  );
+  const answer = page.waitForResponse((response) => response.url().includes("/world-script/"));
+  await page.reload();
+  const script = await answer;
+  assert.equal(script.status(), 200, await script.text());
+  await worldReady();
+
+  // The start page is a key away, and an idea typed there stays while someone looks around.
+  await page.keyboard.press("Control+n");
+  await page.locator("#welcome").waitFor();
+  await page.getByRole("radio", { name: /Studio/ }).first().click();
+  await page.locator("#idea").fill("A calm garden of comets");
+  await page.waitForFunction(() => !document.querySelector("#start").disabled);
+  await page.locator("#libraryToggle").click();
+  await page.locator("#library").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#library").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#idea").inputValue(), "A calm garden of comets");
+  await quit();
+  assert.deepEqual(problems, []);
+  console.log("The Studio window works: first start, Worlds, saving by hand, settings, reopening, scripts and quitting.");
 } finally {
-  await close();
+  if (child?.exitCode === null) child.kill();
+  await browser?.close().catch(() => {});
 }

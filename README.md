@@ -1,29 +1,48 @@
 # Grotto Studio Local
 
-Create a game with B.O.B. using the local coding agent you already use. The Windows preview has a Rust desktop window, the browser Studio’s Worlds viewport and B.O.B., and Grotto’s Studio authoring tools. Games and conversations live on your computer.
+Make games and 3D Worlds with B.O.B. on your own computer, with the ChatGPT or Google account you already have. It is the Studio from [Grotto](https://www.enterthegrotto.xyz), without Studio credits: what you make counts toward your own plan's limits.
 
-**[Download the Windows Worlds preview](https://github.com/snapss-dev/grotto-studio-local/releases/download/grotto-v0.3.0-preview.1/Grotto-Studio-Local-0.3.0-preview.1-x64.exe)** · [Earlier Mac and Linux Codex clients](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)
+**[Download for Windows](https://github.com/snapss-dev/grotto-studio-local/releases/latest)** · [How it works](https://www.enterthegrotto.xyz/studio/local) · [Help](https://www.enterthegrotto.xyz/help)
 
-## Open a workspace
+It installs in about ten seconds, asks no questions and needs no administrator. The installer is not signed yet, so Windows may show "Windows protected your PC": press **More info**, then **Run anyway**. There is no tested version for Mac and Linux yet. Until there is, [Studio in the browser](https://www.enterthegrotto.xyz/studio/app) works there.
 
-- **Worlds** opens a fullscreen 3D world. Click B.O.B. or press Tab to chat. Escape closes chat. World tools at the upper left includes Objects, Materials, movement controls, local edits, and Games.
-- **Studio** puts conversation on the left and game preview on the right. You can create a 2D or 3D game, open an existing game folder, or continue a previous chat from Games.
-- Select the **provider, model, and reasoning** in chat. A creator can explore a World and make manual edits before connecting a provider. Cloud Studio is a separate, explicit action.
+## Start
 
-## Local agents
+1. Say what you want to make, as a **World** (3D, to walk around in) or a **game** (2D or 3D).
+2. Connect an account when Studio asks. The sign-in page opens in your browser.
+3. The build starts by itself. You can watch, look around, or keep talking to B.O.B.
 
-The included official Codex CLI uses its own login and model catalog. Antigravity uses Google’s CLI and a local ACP session. Both receive the current game folder and Grotto’s scoped authoring tools. Their normal model usage counts against your provider account. [Codex CLI](https://learn.chatgpt.com/docs/cli) · [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/)
+You can also open an empty World and shape it by hand. That needs no account.
 
-Choose **Claude Code → Connect project tools** to use an independently running Claude Code session in that folder. Approve the project’s Grotto MCP server in Claude Code. Keep Grotto Studio Local open while using those tools. In-chat Claude activation awaits Grotto’s confirmation of Anthropic’s Commercial Terms. [Claude Code product terms](https://code.claude.com/docs/en/legal-and-compliance)
+## Accounts
 
-## Build the native client
+| | |
+| --- | --- |
+| **ChatGPT** | The official [Codex CLI](https://learn.chatgpt.com/docs/cli) comes with Studio, unmodified. |
+| **Google** | Uses Google's [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/). Studio can install it for you. |
+| **Claude Code** | Runs in your own terminal, with Studio's tools for the project: **Settings → AI → Add Studio’s tools**. |
 
-The Rust host and local account adapters live in `apps/desktop/standalone/native`. Build on the target OS with Rust, Python 3.13 or newer, and the native WebView development tools for that platform. Windows packaging uses NSIS. The package script verifies the Node and Codex downloads. The CI workflow restores the Grotto product runtime from a pinned, checksummed release.
+Each program keeps its own sign-in. Studio never reads it, and its use follows that account's own terms.
+
+## Your projects
+
+They are ordinary folders in `Grotto Studio` in your home folder. Open them in any editor: a save there is a version in Studio, too. Taking a project out of Studio leaves its folder where it is.
+
+## Build it yourself
+
+With Rust and Python 3.13 or newer, and on Linux the WebKitGTK development package:
 
 ```sh
-python apps/desktop/standalone/native/package_native.py --runtime /path/to/runtime --output /path/to/output
+python apps/desktop/standalone/native/package_native.py --output out
 ```
 
-The app packages its dependencies and uses the OS WebView. The local Studio tool runner uses Node. The Worlds engine is the same Rust/wgpu build that powers Grotto’s browser version.
+This builds the window, fetches Node, the Codex CLI and Grotto's Studio runtime, checks each against its checksum, and makes the installer for the computer it runs on.
 
-This independent client carries the MIT license from the T3 Code fork. Grotto supplies its game runtime separately. The provider CLIs retain their own licenses, identities, and account terms. [T3 Code](https://github.com/pingdotgg/t3code) · [MIT license](LICENSE) · [Upstream trademark policy](TRADEMARK.md)
+```sh
+node --test apps/desktop/standalone/native/studio.test.cjs
+cargo test --bins --manifest-path apps/desktop/standalone/native/Cargo.toml
+```
+
+## License
+
+An independent fork of [T3 Code](https://github.com/pingdotgg/t3code) under the [MIT license](LICENSE), with its [trademark policy](TRADEMARK.md). Grotto provides the Studio runtime separately. The included programs keep their own licenses and terms.

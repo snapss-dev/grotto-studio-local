@@ -1,6 +1,10 @@
-# Grotto Studio Local 0.3.1-preview.1
+**Studio Local has a new start, a new installer, and Worlds you can shape by hand.**
 
-- **Single-engine Rust + WebGPU procedural scripting:** 3D Worlds with custom TypeScript under `src/` (such as infinitely generating procedural worlds, custom vertex-colored & textured meshes, instanced crowds/traffic, dynamic lights, and Blender-style procedural geometry) now execute natively inside Engine v2 with zero dual-renderer fallback.
-- **No more fullscreen lock & dedicated Exit button:** Worlds now open full-window with normal OS window controls by default. Press **F11** or click **Fullscreen** anytime to enter borderless fullscreen, click **Exit fullscreen** (or press **Esc** / **Alt+Enter** / **F11**) to leave fullscreen, or click **Exit** to quit cleanly.
-- **General Settings window & core UI:** Open **Settings** from the top bar, World HUD, World tools, or **Ctrl+,** to manage window/fullscreen preferences, local workspace folder, project rename/export/removal, AI provider connections and default models, sky & atmosphere settings, and keyboard shortcuts.
-- **Latest Worlds viewport & editor:** Bundles the upgraded shared Worlds viewport (Play/Edit/Model switch, live build progress bar with Stop, Files viewer & web export, direct biome/material edits, and spatial pin notes).
+- **Installs in about ten seconds.** No questions, no administrator, and your earlier version is replaced.
+- **Start with an idea.** Type what you want to make. Studio asks for an account when it needs one and then builds by itself.
+- **ChatGPT and Google accounts** connect from inside Studio. What you make counts toward your own plan's limits, not Studio credits.
+- **Edit your World by hand.** Zoom and slide the camera, drag objects or their handles, raise and lower the ground. Everything is saved, and undo takes it back.
+- **The same Studio as on the website**: B.O.B., the chat, the progress of a build, and versions.
+- **It asks before closing** while something is being built, remembers its size and place, and tells you when there is a new version.
+
+**Windows 10 and 11, 64-bit.** The installer is not signed yet. If Windows shows "Windows protected your PC", press **More info**, then **Run anyway**.

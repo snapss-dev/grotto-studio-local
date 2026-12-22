@@ -16,7 +16,7 @@ const REPOSITORY = "https://github.com/snapss-dev/grotto-studio-local";
 const PAGES = {
   guide: SITE + "/studio/local",
   download: SITE + "/studio/local#download",
-  problem: REPOSITORY + "/issues/new",
+  problem: SITE + "/help",
   source: REPOSITORY,
   worlds: SITE + "/worlds/app",
   studio: SITE + "/studio/app",

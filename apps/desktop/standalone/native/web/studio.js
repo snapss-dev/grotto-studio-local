@@ -399,8 +399,10 @@ async function startEmpty() {
   if (!isWorld()) $("prompt").focus();
 }
 
-function goHome(kind = app.kind) {
-  opening += 1;
+async function goHome(kind = app.kind) {
+  const ticket = ++opening;
+  await keepHandEdits();
+  if (ticket !== opening) return;
   leaveProject();
   app.kind = kind;
   preference("active", "");
@@ -411,6 +413,16 @@ function goHome(kind = app.kind) {
 }
 
 // ─── A project ───────────────────────────────────────────────────────────────
+
+/** Moved or shaped by hand while B.O.B. was building, in Worlds that are closed since. Saved when he is done. */
+const handEditsLeft = new Map();
+/** Saves what was moved or shaped by hand in the last moment. A save that hangs keeps nobody here. */
+async function keepHandEdits() {
+  const id = app.project?.id;
+  if (!surface) return;
+  const rest = await Promise.race([surface.flush(), new Promise((done) => setTimeout(done, 8000))]);
+  if (rest) handEditsLeft.set(id, rest);
+}
 
 let following = null;
 function leaveProject() {
@@ -450,7 +462,7 @@ let opening = 0;
 async function openProject(id, wanted) {
   toggleLibrary(false);
   const ticket = ++opening;
-  const entry = await api(projectPath(id));
+  const [entry] = await Promise.all([api(projectPath(id)), keepHandEdits()]);
   if (ticket !== opening) return;
   leaveProject();
   const epoch = app.epoch;
@@ -575,6 +587,8 @@ async function request(text, objects = []) {
   const place = here && { ...here, objects: objects.length ? objects : here.objects || [] };
   const pinned = app.pinned;
   const turn = { id: "sending", role: "user", content: prompt };
+  // What was just moved by hand is part of what B.O.B. starts from.
+  const saved = keepHandEdits();
   thread.turns = [...(thread.turns || []), turn];
   app.starting = true;
   app.pinned = null;
@@ -582,6 +596,7 @@ async function request(text, objects = []) {
   sizeToText($("prompt"));
   draw();
   try {
+    await saved;
     const { run } = await api("/local/v1/runs", {
       projectId: project.id,
       threadId: thread.id,
@@ -693,9 +708,16 @@ function onOutsideEvent(event) {
     });
 }
 
-/** A build ended in a project that is not open. */
+/** A build ended, here or in a project that is not open. */
 async function settled({ projectId, status }) {
-  if (projectId === app.project?.id) return;
+  const hand = handEditsLeft.get(projectId);
+  handEditsLeft.delete(projectId);
+  if (projectId === app.project?.id) return hand && saveChange({ hand });
+  if (hand) {
+    const path = projectPath(projectId) + "/world-editor";
+    const { revision } = await api(path);
+    await api(path, { revision, hand });
+  }
   await list();
   const project = app.library.find((entry) => entry.id === projectId);
   if (!project || projectId === app.project?.id || !["completed", "draft", "failed"].includes(status)) return;
@@ -750,13 +772,14 @@ const worldActions = {
     showChat(true);
   },
   games: () => toggleLibrary(true),
-  newWorld: () => goHome("worlds"),
+  newWorld: () => attempt(() => goHome("worlds")),
   openFolder: () => attempt(openFolder),
   exportWeb: () => exportProject(),
   save: saveChange,
   travel: (position) => {
     app.center = [...position];
-    refreshSoon();
+    // Only a very large World comes in parts.
+    if (!app.world?.complete) refreshSoon();
   },
   appearance: (value) => {
     look = value;
@@ -1073,7 +1096,7 @@ on("settingsRemoveProject", "click", async () => {
   const { name } = app.project;
   await api(projectPath(), undefined, { method: "DELETE" });
   closeSettings();
-  goHome();
+  await goHome();
   say(name + " is no longer in Studio. Its folder is still on this " + DEVICE + ".", { tone: "done" });
 });
 on("settingsOpenWorkspace", "click", () => api("/local/v1/workspace/reveal", {}));
@@ -1114,7 +1137,7 @@ document.addEventListener("keydown", (event) => {
   const shortcut = mod && {
     ",": () => (settingsTab ? closeSettings() : openSettings()),
     k: () => toggleLibrary(!$("library").classList.contains("open")),
-    n: () => goHome(),
+    n: () => attempt(goHome),
   }[event.key.toLowerCase()];
   if (shortcut) {
     event.preventDefault();
@@ -1179,6 +1202,7 @@ onFullscreen(() => {
 
 /** Closes Studio. That would stop whatever is building, so it asks first. */
 async function leave() {
+  await keepHandEdits();
   const { projects } = await api("/local/v1/projects").catch(() => ({ projects: [] }));
   const names = projects.filter((project) => project.activeRunId).map((project) => project.name);
   if (!names.length && !app.starting) return quit();
@@ -1199,7 +1223,7 @@ async function enterWorlds() {
     app.library.find((project) => project.id === app.prefs.active && project.creationKind === "worlds") ||
     app.library.find((project) => project.creationKind === "worlds");
   if (world) await openProject(world.id);
-  else goHome("worlds");
+  else await goHome("worlds");
 }
 window.addEventListener("studio-open-worlds", () => app.session && attempt(enterWorlds));
 window.addEventListener("studio-folder", (event) =>
