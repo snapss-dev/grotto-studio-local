@@ -67,6 +67,8 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
   const harness = path.join(resources, "runtime/services/studio-local/src");
   const { startGateway } = require(path.join(harness, "gateway"));
   const { createAgentRegistry } = require(path.join(harness, "agents"));
+  const { hasCustomWorldCode } = require(path.join(harness, "gateway/world-editor"));
+  const { readTree } = require(path.join(harness, "workspace/tree"));
   openPage ||= require(path.join(harness, "setup")).openInBrowser;
   const { version } = JSON.parse(fs.readFileSync(path.join(resources, "version.json"), "utf8"));
   fs.mkdirSync(data, { recursive: true });
@@ -74,19 +76,23 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
   const base = "/studio/" + crypto.randomBytes(32).toString("hex") + "/";
   let gateway, library, external, checkRelease, origin, warming;
 
-  function openProjectFolder(folder) {
+  /** A World's own code runs in Studio's page and can do what Studio can, so a World from outside is asked about once. */
+  function openProjectFolder(folder, trusted) {
     const directory = fs.realpathSync(folder);
     const known = gateway.store
       .listProjects({ includeDeleted: true })
       .find((item) => item.directory === directory);
     // A project that was removed comes back with its conversations.
-    if (known) return (known.deletedAt ? gateway.store.restoreProject(known.id) : known).id;
+    if (known) return { id: (known.deletedAt ? gateway.store.restoreProject(known.id) : known).id };
+    const name = path.basename(directory);
     const world = fs.existsSync(path.join(directory, "world/world.json"));
-    return gateway.store.createProject({
-      name: path.basename(directory),
+    if (world && !trusted && hasCustomWorldCode(readTree(directory).files)) return { trust: { name, folder } };
+    const { id } = gateway.store.createProject({
+      name,
       existingDirectory: directory,
       creationKind: world ? "worlds" : "studio",
-    }).id;
+    });
+    return { id };
   }
 
   /** What the page can ask for, beside the local runtime's own API. */
@@ -94,7 +100,7 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
     preferences: (input) => library.save(input),
     update: ({ now }) => checkRelease(now === true),
     "resume-previous": ({ id }) => library.resume(id),
-    "open-folder": ({ folder }) => ({ id: openProjectFolder(folder) }),
+    "open-folder": ({ folder, trusted }) => openProjectFolder(folder, trusted === true),
     "claude-tools": ({ projectId }) => external.connect(projectId),
     async open({ page }) {
       if (!Object.hasOwn(PAGES, page)) throw Error("Studio does not know that page.");
@@ -163,8 +169,8 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
     const own = req.headers.origin === origin;
     if (!gateway || req.headers.host !== new URL(origin).host || (req.headers.origin && !own))
       return json(res, 403, {});
-    const { pathname, search } = new URL(req.url, origin);
     try {
+      const { pathname, search } = new URL(req.url, origin);
       if (req.method === "GET" && Object.hasOwn(ENGINE, pathname)) return file(res, ENGINE[pathname]);
       if (!pathname.startsWith(base)) return json(res, 404, {});
       const name = pathname.slice(base.length);

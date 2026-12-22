@@ -30,6 +30,8 @@ const DARK: (u8, u8, u8, u8) = (10, 10, 9, 255);
 const OPENING: &str = "opening";
 const OPENING_PAGE: &str = include_str!("opening.html");
 #[cfg(windows)]
+/// How long the page may take to save on the way out.
+const SAVING: std::time::Duration = std::time::Duration::from_secs(3);
 const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
 /// What a page in this window can ask for. Each request comes with a key only that page knows.
@@ -89,10 +91,12 @@ struct Studio {
     worlds: bool,
     busy: bool,
     asked_to_close: bool,
+    /// The window is gone, and the page saves what was moved by hand in the last moment.
+    leaving: bool,
     place: Option<Place>,
     place_file: PathBuf,
     _context: WebContext,
-    _instance: Instance,
+    instance: Instance,
 }
 
 impl Studio {
@@ -150,9 +154,25 @@ impl Studio {
     }
 
     /// Whether to close now. While a build runs, the page asks first. Closing again does not wait for the answer.
+    /// Otherwise the window goes, and the page has a moment to save what was just moved by hand.
     fn may_close(&mut self) -> bool {
-        if !self.busy || !self.listening || self.asked_to_close {
+        if self.leaving {
+            return false;
+        }
+        if !self.listening || self.asked_to_close {
             return true;
+        }
+        if !self.busy {
+            self.leaving = true;
+            self.window.set_visible(false);
+            self.instance.leave();
+            self.announce("saving", "null");
+            let tell = self.tell.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(SAVING);
+                let _ = tell.send_event(Message::Page(Ask::Quit));
+            });
+            return false;
         }
         self.asked_to_close = true;
         self.window.set_minimized(false);
@@ -213,6 +233,8 @@ impl Studio {
     fn close(&mut self) {
         // The window goes at once. A build that has to stop takes a moment longer.
         self.window.set_visible(false);
+        // From here on, a new start waits for this one to end and then opens Studio again.
+        self.instance.leave();
         place::save(self.place, &self.place_file);
         self.host.stop();
     }
@@ -423,10 +445,11 @@ fn launch() -> Result<()> {
         worlds,
         busy: false,
         asked_to_close: false,
+        leaving: false,
         place,
         place_file,
         _context: context,
-        _instance: instance,
+        instance,
     };
     studio.start();
     let mut moved = false;

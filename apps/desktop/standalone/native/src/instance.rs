@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Longer than Studio takes to close, so a start right after closing opens it again.
-const PATIENCE: Duration = Duration::from_secs(9);
+const PATIENCE: Duration = Duration::from_secs(12);
 
 /// Held by the Studio that is open. Windows and Unix let go of the lock when the program ends, however it ends.
 pub struct Instance {
@@ -84,11 +84,16 @@ impl Instance {
         });
         Ok(())
     }
+
+    /// Takes no more later starts. They wait until this Studio has ended.
+    pub fn leave(&self) {
+        let _ = fs::remove_file(&self.address);
+    }
 }
 
 impl Drop for Instance {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.address);
+        self.leave();
     }
 }
 
@@ -117,7 +122,7 @@ mod tests {
         assert!(heard.recv_timeout(Duration::from_millis(100)).is_err());
 
         // A start while the first is closing waits for it, then opens Studio again.
-        fs::remove_file(&first.address).unwrap();
+        first.leave();
         let folder = data.clone();
         let next = std::thread::spawn(move || claim(&folder, false).unwrap().is_some());
         std::thread::sleep(Duration::from_millis(250));

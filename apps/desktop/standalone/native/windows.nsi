@@ -64,6 +64,7 @@ Var Dpi
 Var Page
 Var Bar
 Var FirstTime
+Var Step
 
 ; ─── The window ──────────────────────────────────────────────────────────────
 
@@ -248,6 +249,17 @@ FunctionEnd
 !insertmacro CloseStudio "" "${APP} is open. Installing closes it first, and a build that is running stops." "${APP} is still open. Close it, then try again."
 !insertmacro CloseStudio "un." "${APP} is open. Removing it closes it first, and a build that is running stops." "${APP} is still open. Close it, then try again."
 
+; One installer at a time: two of them would take each other's files away.
+!macro OnlyOne
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "${ID}Setup") p.r1 ?e'
+  Pop $R0
+  ${If} $R0 = 183
+    MessageBox MB_OK|MB_ICONINFORMATION "${APP} is already being installed or removed. Look for its window." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+!macroend
+
 ; ─── Installing ──────────────────────────────────────────────────────────────
 
 Function .onInit
@@ -256,6 +268,7 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "${APP} needs 64-bit Windows 10 or 11." /SD IDOK
     Quit
   ${EndIf}
+  !insertmacro OnlyOne
   ; The version that is there goes only once this one is in place, so it frees no room before that.
   ${GetRoot} "$INSTDIR" $R0
   ${DriveSpace} "$R0\" "/D=F /S=M" $R1
@@ -292,38 +305,100 @@ Function RemoveEarlier
   RMDir "${EARLIER}"
 FunctionEnd
 
-; Puts the unpacked version in the place of the one before it. A virus scanner may hold a new file for a moment.
+; Moves a file or a folder. Leaves 1 in $R9 when it is in its new place.
+!macro Move FROM TO
+  ClearErrors
+  Rename "${FROM}" "${TO}"
+  StrCpy $R9 1
+  ${If} ${Errors}
+    StrCpy $R9 0
+  ${EndIf}
+!macroend
+
+; The version that is there steps aside as a whole, and the new one takes its place. $Step says how far that is, so
+; a file that is held for a moment, for example by a virus scanner, holds up one step and spoils nothing:
+;   1  the old program is aside      2  so are its files
+;   3  the new files are in place    4  so is the new program
+Function StepOn
+  StrCpy $R9 1
+  ${If} $Step = 0
+    RMDir /r "$INSTDIR\old"
+    CreateDirectory "$INSTDIR\old"
+    ${If} ${FileExists} "$INSTDIR\${PROGRAM}"
+      !insertmacro Move "$INSTDIR\${PROGRAM}" "$INSTDIR\old\${PROGRAM}"
+    ${EndIf}
+  ${ElseIf} $Step = 1
+    ${If} ${FileExists} "$INSTDIR\resources\*.*"
+      !insertmacro Move "$INSTDIR\resources" "$INSTDIR\old\resources"
+    ${EndIf}
+  ${ElseIf} $Step = 2
+    !insertmacro Move "$INSTDIR\next\resources" "$INSTDIR\resources"
+  ${Else}
+    !insertmacro Move "$INSTDIR\next\${PROGRAM}" "$INSTDIR\${PROGRAM}"
+  ${EndIf}
+  IntOp $Step $Step + $R9
+FunctionEnd
+
+; Takes the steps back, so the version that was there is whole again.
+Function StepBack
+  StrCpy $R9 1
+  ${If} $Step = 3
+    !insertmacro Move "$INSTDIR\resources" "$INSTDIR\next\resources"
+  ${ElseIf} $Step = 2
+    ${If} ${FileExists} "$INSTDIR\old\resources\*.*"
+      !insertmacro Move "$INSTDIR\old\resources" "$INSTDIR\resources"
+    ${EndIf}
+  ${ElseIf} ${FileExists} "$INSTDIR\old\${PROGRAM}"
+    !insertmacro Move "$INSTDIR\old\${PROGRAM}" "$INSTDIR\${PROGRAM}"
+  ${EndIf}
+  IntOp $Step $Step - $R9
+FunctionEnd
+
 Function Swap
+  StrCpy $Step 0
   ${Do}
     ${ForEach} $R5 1 40 + 1
-      ClearErrors
-      ${If} ${FileExists} "$INSTDIR\next\resources\*.*"
-        ${If} ${FileExists} "$INSTDIR\resources\*.*"
-          RMDir /r "$INSTDIR\old"
-          ClearErrors
-          Rename "$INSTDIR\resources" "$INSTDIR\old"
+      Call StepOn
+      ${While} $R9 = 1
+        ${If} $Step = 4
+          Return
         ${EndIf}
-        ${IfNot} ${Errors}
-          Rename "$INSTDIR\next\resources" "$INSTDIR\resources"
-        ${EndIf}
-      ${EndIf}
-      ${IfNot} ${Errors}
-        Delete "$INSTDIR\${PROGRAM}"
-        Rename "$INSTDIR\next\${PROGRAM}" "$INSTDIR\${PROGRAM}"
-      ${EndIf}
-      ${IfNot} ${Errors}
-        Return
-      ${EndIf}
+        Call StepOn
+      ${EndWhile}
       Sleep 250
     ${Next}
     ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Some of Studio's files are in use. Close anything that has this folder open, then try again.$\n$\n$INSTDIR" /SD IDCANCEL IDRETRY`
-      ; The version that was there keeps working.
-      ${IfNot} ${FileExists} "$INSTDIR\resources\*.*"
-        Rename "$INSTDIR\old" "$INSTDIR\resources"
+      ${ForEach} $R5 1 40 + 1
+        ${If} $Step = 0
+          ${ExitFor}
+        ${EndIf}
+        Call StepBack
+        ${If} $R9 = 0
+          Sleep 250
+        ${EndIf}
+      ${Next}
+      ${If} $Step = 0
+        SetOutPath "$PLUGINSDIR"
+        RMDir /r "$INSTDIR\next"
+        RMDir /r "$INSTDIR\old"
+        RMDir "$INSTDIR"
       ${EndIf}
+      SetErrorLevel 2
       Quit
     ${EndIf}
   ${Loop}
+FunctionEnd
+
+; An installation that broke off in the middle, for example because the power went, left the version before it aside.
+Function Recover
+  ${If} ${FileExists} "$INSTDIR\old\${PROGRAM}"
+  ${AndIfNot} ${FileExists} "$INSTDIR\${PROGRAM}"
+    ${If} ${FileExists} "$INSTDIR\old\resources\*.*"
+      RMDir /r "$INSTDIR\resources"
+      Rename "$INSTDIR\old\resources" "$INSTDIR\resources"
+    ${EndIf}
+    Rename "$INSTDIR\old\${PROGRAM}" "$INSTDIR\${PROGRAM}"
+  ${EndIf}
 FunctionEnd
 
 ; How far 7-Zip is: the bytes it has written, of all.
@@ -343,6 +418,7 @@ Section
   SetShellVarContext current
   ${Say} "Installing…"
   ${Bar} 10
+  Call Recover
   RMDir /r "$INSTDIR\next"
   SetOutPath "$INSTDIR\next"
   SetCompress off
@@ -358,6 +434,7 @@ Section
   Pop $R0
   ${If} $R0 != 0
     RMDir /r "$INSTDIR\next"
+    SetOutPath "$PLUGINSDIR"
     RMDir "$INSTDIR"
     MessageBox MB_OK|MB_ICONSTOP "Some of Studio's files could not be written. The drive may be full, or a virus scanner may have stopped them.$\n$\nNothing was changed. Try again once that is solved." /SD IDOK
     SetErrorLevel 2
@@ -420,6 +497,7 @@ SectionEnd
 
 Function un.onInit
   SetShellVarContext current
+  !insertmacro OnlyOne
   ${IfNot} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONQUESTION "Remove ${APP} from this computer?$\n$\nYour Worlds and games stay in your $\"Grotto Studio$\" folder." /SD IDOK IDOK`
     Quit
   ${EndIf}

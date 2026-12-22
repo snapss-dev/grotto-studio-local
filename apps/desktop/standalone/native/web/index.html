@@ -410,7 +410,15 @@
       </div>
     </div>
 
-    <dialog id="leave" aria-labelledby="leaveTitle" aria-describedby="leaveText">
+    <dialog id="trust" class="question" aria-labelledby="trustTitle" aria-describedby="trustText">
+      <h2 id="trustTitle">Do you trust who made this World?</h2>
+      <p id="trustText"></p>
+      <div class="answers">
+        <button type="button" id="trustOpen" class="button">Open it</button>
+        <button type="button" id="trustCancel" class="button primary" autofocus>Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="leave" class="question" aria-labelledby="leaveTitle" aria-describedby="leaveText">
       <h2 id="leaveTitle">B.O.B. is still building</h2>
       <p id="leaveText"></p>
       <div class="answers">

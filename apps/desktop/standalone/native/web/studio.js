@@ -371,11 +371,15 @@ async function start() {
   const prompt = $("idea").value.trim();
   if (!prompt || app.starting) return;
   await whenConnected("welcome", async () => {
+    // Connecting an account takes a while. The idea may have changed since.
+    const words = $("idea").value.trim() || prompt;
     app.starting = true;
     draw();
     try {
       const id = await createProject();
       await openProject(id);
+      // Someone who went elsewhere in the meantime finds their idea where they wrote it.
+      if (app.project?.id !== id) return;
       $("idea").value = "";
       sizeToText($("idea"));
       preference("draft:new", "");
@@ -383,7 +387,7 @@ async function start() {
       app.starting = false;
       draw();
     }
-    await request(prompt);
+    await request(words);
   });
 }
 
@@ -416,12 +420,22 @@ async function goHome(kind = app.kind) {
 
 /** Moved or shaped by hand while B.O.B. was building, in Worlds that are closed since. Saved when he is done. */
 const handEditsLeft = new Map();
+/** Two rounds of such changes as one. Of what was changed twice, the later one counts. */
+function together(before, after) {
+  const joined = (kind) => {
+    const changes = new Map((before?.[kind] || []).map((change) => [change.id, change]));
+    for (const change of after[kind] || [])
+      changes.set(change.id, kind === "entities" ? { ...changes.get(change.id), ...change } : change);
+    return [...changes.values()];
+  };
+  return { entities: joined("entities"), terrainEdits: joined("terrainEdits") };
+}
 /** Saves what was moved or shaped by hand in the last moment. A save that hangs keeps nobody here. */
 async function keepHandEdits() {
   const id = app.project?.id;
   if (!surface) return;
   const rest = await Promise.race([surface.flush(), new Promise((done) => setTimeout(done, 8000))]);
-  if (rest) handEditsLeft.set(id, rest);
+  if (rest) handEditsLeft.set(id, together(handEditsLeft.get(id), rest));
 }
 
 let following = null;
@@ -505,6 +519,15 @@ async function reload() {
   app.thread = app.threads.find((thread) => thread.id === app.thread.id) || app.threads[0];
 }
 
+/** Goes home from a World that cannot be shown: its folder is gone, or something in it does not read. */
+async function leaveBroken(error) {
+  const { name } = app.project;
+  leaveProject();
+  preference("active", "");
+  await list().catch(() => {});
+  return Error("“" + name + "” could not be opened. " + error.message);
+}
+
 let previewing = 0;
 /** Shows the saved World or game. For a World, the parts around where the maker is. */
 async function refreshPreview() {
@@ -514,7 +537,14 @@ async function refreshPreview() {
   const current = () => ticket === previewing && epoch === app.epoch;
   if (isWorld()) {
     const query = app.center ? "?" + new URLSearchParams({ x: app.center[0], y: app.center[1], z: app.center[2] }) : "";
-    const world = await api(projectPath() + "/world-editor" + query);
+    let world;
+    try {
+      world = await api(projectPath() + "/world-editor" + query);
+    } catch (error) {
+      // Without a World on screen there is nothing to press here. The start page has everything.
+      if (current() && !app.world && !building()) throw await leaveBroken(error);
+      throw error;
+    }
     if (!current()) return;
     world.files =
       app.world?.revision === world.revision ? app.world.files : (await api(projectPath() + "/files")).files;
@@ -677,7 +707,7 @@ async function follow(run) {
   }
   if (epoch !== app.epoch) return;
   await reload();
-  await refreshPreview();
+  const trouble = await refreshPreview().then(() => null, (error) => error);
   if (epoch !== app.epoch) return;
   app.run = closeStandaloneRun(app.run);
   draw();
@@ -691,6 +721,7 @@ async function follow(run) {
       label: "Open chat",
       action: () => showChat(true),
     });
+  if (trouble) throw isWorld() && !app.world ? await leaveBroken(trouble) : trouble;
 }
 
 const stopBuild = () => app.run?.status === "running" && api("/local/v1/runs/" + app.run.runId + "/cancel", {});
@@ -714,9 +745,14 @@ async function settled({ projectId, status }) {
   handEditsLeft.delete(projectId);
   if (projectId === app.project?.id) return hand && saveChange({ hand });
   if (hand) {
-    const path = projectPath(projectId) + "/world-editor";
-    const { revision } = await api(path);
-    await api(path, { revision, hand });
+    changing += 1;
+    try {
+      const path = projectPath(projectId) + "/world-editor";
+      const { revision } = await api(path);
+      await api(path, { revision, hand });
+    } finally {
+      changing -= 1;
+    }
   }
   await list();
   const project = app.library.find((entry) => entry.id === projectId);
@@ -1000,7 +1036,7 @@ on("update", "click", () => openPage("download"));
 on("headerFullscreen", "click", toggleFullscreen);
 on("headerSettings", "click", () => openSettings());
 on("headerQuit", "click", leave);
-on("leaveAnyway", "click", quit);
+on("leaveAnyway", "click", stopAndLeave);
 on("leaveStay", "click", () => $("leave").close());
 on("leave", "close", () => ask("stay"));
 on("dismiss", "click", hush);
@@ -1132,7 +1168,7 @@ document.addEventListener("contextmenu", (event) => {
 });
 const inMenu = (target) => target.closest?.('[role="menu"],[data-radix-popper-content-wrapper]');
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || $("leave").open) return;
+  if (event.isComposing || document.querySelector("dialog[open]")) return;
   const mod = (mac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey;
   const shortcut = mod && {
     ",": () => (settingsTab ? closeSettings() : openSettings()),
@@ -1202,10 +1238,9 @@ onFullscreen(() => {
 
 /** Closes Studio. That would stop whatever is building, so it asks first. */
 async function leave() {
-  await keepHandEdits();
   const { projects } = await api("/local/v1/projects").catch(() => ({ projects: [] }));
   const names = projects.filter((project) => project.activeRunId).map((project) => project.name);
-  if (!names.length && !app.starting) return quit();
+  if (!names.length && !app.starting) return keepHandEdits().finally(quit);
   if (document.pointerLockElement) document.exitPointerLock();
   const list = new Intl.ListFormat("en").format(names.map((name) => "“" + name + "”"));
   $("leaveText").textContent =
@@ -1215,6 +1250,24 @@ async function leave() {
   if (!$("leave").open) $("leave").showModal();
 }
 window.addEventListener("studio-closing", () => attempt(leave));
+// The window is already gone. It waits a moment for this.
+window.addEventListener("studio-saving", () => keepHandEdits().finally(quit));
+
+/** Stops the builds, saves what was moved by hand while they ran, and closes. */
+async function stopAndLeave() {
+  $("leaveAnyway").disabled = true;
+  try {
+    await keepHandEdits();
+    if (!handEditsLeft.size) return;
+    const { projects } = await api("/local/v1/projects");
+    const builds = projects.filter((project) => project.activeRunId && handEditsLeft.has(project.id));
+    await Promise.all(builds.map((project) => api("/local/v1/runs/" + project.activeRunId + "/cancel", {})));
+    const until = Date.now() + 6000;
+    while ((handEditsLeft.size || changing) && Date.now() < until) await new Promise((done) => setTimeout(done, 100));
+  } finally {
+    quit();
+  }
+}
 
 /** Someone asked for Worlds from outside: the last one they were in, or the way to a first one. */
 async function enterWorlds() {
@@ -1226,12 +1279,21 @@ async function enterWorlds() {
   else await goHome("worlds");
 }
 window.addEventListener("studio-open-worlds", () => app.session && attempt(enterWorlds));
-window.addEventListener("studio-folder", (event) =>
-  attempt(async () => {
-    const { id } = await host("open-folder", { folder: event.detail });
-    await openProject(id);
-  }),
-);
+let asked = null;
+async function openChosenFolder(folder, trusted = false) {
+  const { id, trust } = await host("open-folder", { folder, trusted });
+  if (id) return openProject(id);
+  asked = trust.folder;
+  $("trustText").textContent =
+    "“" + trust.name + "” has code of its own. It runs with the same access to this computer as Studio.";
+  $("trust").showModal();
+}
+on("trustCancel", "click", () => $("trust").close());
+on("trustOpen", "click", () => {
+  $("trust").close();
+  return openChosenFolder(asked, true);
+});
+window.addEventListener("studio-folder", (event) => attempt(() => openChosenFolder(event.detail)));
 
 async function init() {
   app.session = await host("session");
@@ -1265,13 +1327,13 @@ async function init() {
     onEvent: onOutsideEvent,
     onManage: () => openSettings("ai"),
   });
+  $("idea").value = app.prefs["draft:new"] || "";
   await list();
   // From here on the window can be answered: a chosen folder, Worlds opened from outside, closing.
   ask("ready");
   if (app.session.entry === "worlds") await enterWorlds();
   else if (app.library.some((project) => project.id === app.prefs.active)) await openProject(app.prefs.active);
   else {
-    $("idea").value = app.prefs["draft:new"] || "";
     draw();
     requestAnimationFrame(() => {
       sizeToText($("idea"));

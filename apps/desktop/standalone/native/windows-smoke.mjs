@@ -7,6 +7,7 @@ import * as assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs";
+import * as http from "node:http";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -120,10 +121,13 @@ try {
   });
   await page.getByRole("button", { name: "Edit world" }).first().click();
   await page.getByRole("button", { name: "Terrain brush tool" }).click();
-  await page.mouse.move(size[0] / 2, size[1] / 2);
-  await page.mouse.down();
-  await sleep(500);
-  await page.mouse.up();
+  const shape = async () => {
+    await page.mouse.move(size[0] / 2, size[1] / 2);
+    await page.mouse.down();
+    await sleep(500);
+    await page.mouse.up();
+  };
+  await shape();
   await saved(1);
   assert.equal(await shaped(), true);
   await page.getByRole("button", { name: "Undo edit" }).click();
@@ -137,10 +141,15 @@ try {
   await page.locator("#prompt").fill("Continue shaping this valley");
   await sleep(700);
   await page.keyboard.press("Escape");
+  // So is what was shaped in the very last moment.
+  await page.getByRole("button", { name: "Edit world" }).first().click();
+  await page.getByRole("button", { name: "Terrain brush tool" }).click();
+  await shape();
   await quit();
   await open();
   await worldReady();
   assert.equal(await page.locator("#prompt").inputValue(), "Continue shaping this valley");
+  assert.equal(await shaped(), true);
 
   // A World's own script runs in the same engine.
   fs.mkdirSync(path.join(world, "src", "city"), { recursive: true });
@@ -185,9 +194,37 @@ void window.Grotto3D.boot(({ THREE, kit }) => {
   await page.keyboard.press("Escape");
   await page.locator("#library").waitFor({ state: "hidden" });
   assert.equal(await page.locator("#idea").inputValue(), "A calm garden of comets");
+
+  // A World from someone else is opened only by someone who trusts its code.
+  const theirs = path.join(scratch, "From a friend");
+  fs.cpSync(world, theirs, { recursive: true });
+  const choose = () =>
+    page.evaluate((folder) => dispatchEvent(new CustomEvent("studio-folder", { detail: folder })), theirs);
+  await choose();
+  await page.locator("#trust").getByText("“From a friend” has code of its own.").waitFor();
+  await page.locator("#trustCancel").click();
+  await page.locator("#trust").waitFor({ state: "hidden" });
+  assert.equal(await page.locator("#welcome").isVisible(), true);
+  await choose();
+  await page.locator("#trustOpen").click();
+  await worldReady();
+
+  // One that does not read any more leads back to the start page, with a word about why.
+  fs.writeFileSync(path.join(theirs, "world", "world.json"), "{");
+  await page.reload();
+  await page.locator("#notice").getByText("“From a friend” could not be opened.").waitFor();
+  assert.equal(await page.locator("#welcome").isVisible(), true);
+
+  // An address that is none does not end Studio.
+  const { hostname, port: own } = new URL(page.url());
+  const [refused] = await once(http.get({ hostname, port: own, path: "//" }), "response");
+  refused.resume();
+  assert.equal(refused.statusCode, 400);
+  await page.locator("#libraryToggle").click();
+  await page.locator("#library").getByText("From a friend").waitFor();
   await quit();
   assert.deepEqual(problems, []);
-  console.log("The Studio window works: first start, Worlds, saving by hand, settings, reopening, scripts and quitting.");
+  console.log("The Studio window works: first start, Worlds, saving by hand, settings, reopening, scripts, trust and quitting.");
 } finally {
   if (child?.exitCode === null) child.kill();
   await browser?.close().catch(() => {});

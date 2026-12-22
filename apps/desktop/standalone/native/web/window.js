@@ -2,7 +2,7 @@
 //
 // The window listens only to this page. Each request carries the page's own
 // address, which a game's frame never learns. What it answers arrives as events:
-// studio-fullscreen, studio-folder, studio-open-worlds, studio-closing.
+// studio-fullscreen, studio-folder, studio-open-worlds, studio-closing, studio-saving.
 const listeners = new Set();
 let fullscreen = false;
 
