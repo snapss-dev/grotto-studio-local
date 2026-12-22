@@ -1,4 +1,4 @@
-import { ask, isFullscreen, onFullscreen, quit, setFullscreen, toggleFullscreen } from "./window.js";
+import { ask, isFullscreen, onFullscreen, quit, setBusy, setFullscreen, toggleFullscreen } from "./window.js";
 import {
   chatStyles,
   closeStandaloneRun,
@@ -51,6 +51,9 @@ let agents = null;
 let surface = null;
 
 const building = () => app.starting || app.run?.status === "running";
+/** Builds keep running while another project is open. */
+const buildingElsewhere = () =>
+  app.library.some((project) => project.activeRunId && project.id !== app.project?.id);
 const isWorld = () => app.project?.creationKind === "worlds";
 const projectPath = (id = app.project.id) => "/local/v1/projects/" + id;
 
@@ -165,6 +168,9 @@ function paint() {
   const world = isWorld();
   const busy = building();
   document.title = project ? project.name + " · Grotto Studio" : "Grotto Studio Local";
+  setBusy(busy || buildingElsewhere());
+  // The question about closing goes away with its reason.
+  if ($("leave").open && !busy && !buildingElsewhere()) $("leave").close();
   document.body.classList.toggle("world", world);
 
   $("welcome").hidden = Boolean(project);
@@ -394,6 +400,7 @@ async function startEmpty() {
 }
 
 function goHome(kind = app.kind) {
+  opening += 1;
   leaveProject();
   app.kind = kind;
   preference("active", "");
@@ -432,13 +439,19 @@ async function list() {
   app.library = (await api("/local/v1/projects")).projects.sort((a, b) =>
     b.updatedAt.localeCompare(a.updatedAt),
   );
+  // A first request names its World or game, and its folder.
+  const open = app.library.find((project) => project.id === app.project?.id);
+  if (open) Object.assign(app.project, { name: open.name, folder: open.folder });
   drawLibrary();
   draw();
 }
 
+let opening = 0;
 async function openProject(id, wanted) {
   toggleLibrary(false);
+  const ticket = ++opening;
   const entry = await api(projectPath(id));
+  if (ticket !== opening) return;
   leaveProject();
   const epoch = app.epoch;
   app.project = entry.project;
@@ -579,6 +592,7 @@ async function request(text, objects = []) {
     turn.runId = run.id;
     preference("draft:" + thread.id, "");
     if (epoch === app.epoch) attempt(() => follow(run));
+    attempt(list);
   } catch (error) {
     thread.turns = thread.turns.filter((entry) => entry !== turn);
     if (epoch === app.epoch) {
@@ -666,14 +680,31 @@ async function follow(run) {
 
 const stopBuild = () => app.run?.status === "running" && api("/local/v1/runs/" + app.run.runId + "/cancel", {});
 
-/** Something was saved outside a build this window follows: from an editor, or by an agent in a terminal. */
+/** Something happened outside the build this window follows. */
 function onOutsideEvent(event) {
-  if (event?.type !== "version") return;
-  attempt(async () => {
-    if (event.projectId !== app.project?.id) return list();
-    if (building() || changing || event.revision === app.world?.revision) return;
-    await reload();
-    await refreshPreview();
+  if (event?.type === "settled") attempt(() => settled(event));
+  // Saved from an editor, or by an agent in a terminal.
+  if (event?.type === "version")
+    attempt(async () => {
+      if (event.projectId !== app.project?.id) return list();
+      if (building() || changing || event.revision === app.world?.revision) return;
+      await reload();
+      await refreshPreview();
+    });
+}
+
+/** A build ended in a project that is not open. */
+async function settled({ projectId, status }) {
+  if (projectId === app.project?.id) return;
+  await list();
+  const project = app.library.find((entry) => entry.id === projectId);
+  if (!project || projectId === app.project?.id || !["completed", "draft", "failed"].includes(status)) return;
+  if (!document.hasFocus()) ask("attention");
+  const ready = status === "completed";
+  say(ready ? project.name + " is ready." : "The build of " + project.name + " stopped before it finished.", {
+    tone: ready ? "done" : "error",
+    label: "Open",
+    action: () => openProject(projectId),
   });
 }
 
@@ -742,7 +773,7 @@ const worldActions = {
   },
   settings: () => openSettings(),
   stop: () => attempt(stopBuild),
-  quit,
+  quit: () => attempt(leave),
   error: (message) => fail(new Error(message)),
 };
 
@@ -945,7 +976,10 @@ on("exportBtn", "click", async () => {
 on("update", "click", () => openPage("download"));
 on("headerFullscreen", "click", toggleFullscreen);
 on("headerSettings", "click", () => openSettings());
-on("headerQuit", "click", quit);
+on("headerQuit", "click", leave);
+on("leaveAnyway", "click", quit);
+on("leaveStay", "click", () => $("leave").close());
+on("leave", "close", () => ask("stay"));
 on("dismiss", "click", hush);
 on("noticeAction", "click", () => {
   hush();
@@ -1069,9 +1103,13 @@ on("prefFootsteps", "change", () => {
 });
 
 const typing = (target) => target.closest?.("input,textarea,select,[contenteditable]");
+// The browser's own menu (Back, Reload, Print) has no place here. In text it holds Copy and Paste.
+document.addEventListener("contextmenu", (event) => {
+  if (!typing(event.target) && !String(getSelection())) event.preventDefault();
+});
 const inMenu = (target) => target.closest?.('[role="menu"],[data-radix-popper-content-wrapper]');
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing) return;
+  if (event.isComposing || $("leave").open) return;
   const mod = (mac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey;
   const shortcut = mod && {
     ",": () => (settingsTab ? closeSettings() : openSettings()),
@@ -1139,6 +1177,21 @@ onFullscreen(() => {
 
 // ─── From the window ─────────────────────────────────────────────────────────
 
+/** Closes Studio. That would stop whatever is building, so it asks first. */
+async function leave() {
+  const { projects } = await api("/local/v1/projects").catch(() => ({ projects: [] }));
+  const names = projects.filter((project) => project.activeRunId).map((project) => project.name);
+  if (!names.length && !app.starting) return quit();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const list = new Intl.ListFormat("en").format(names.map((name) => "“" + name + "”"));
+  $("leaveText").textContent =
+    "Closing Studio stops the build" +
+    (names.length > 1 ? "s of " + list : names.length ? " of " + list : "") +
+    ". What is made so far stays in the project’s folder.";
+  if (!$("leave").open) $("leave").showModal();
+}
+window.addEventListener("studio-closing", () => attempt(leave));
+
 /** Someone asked for Worlds from outside: the last one they were in, or the way to a first one. */
 async function enterWorlds() {
   if (isWorld()) return;
@@ -1189,6 +1242,8 @@ async function init() {
     onManage: () => openSettings("ai"),
   });
   await list();
+  // From here on the window can be answered: a chosen folder, Worlds opened from outside, closing.
+  ask("ready");
   if (app.session.entry === "worlds") await enterWorlds();
   else if (app.library.some((project) => project.id === app.prefs.active)) await openProject(app.prefs.active);
   else {

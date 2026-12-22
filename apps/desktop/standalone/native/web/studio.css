@@ -146,6 +146,17 @@ select:disabled {
 .tool:disabled {
   opacity: 0.45;
 }
+.button.primary {
+  border-color: transparent;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 600;
+}
+.button.primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: hsl(var(--primary) / 0.88);
+  color: hsl(var(--primary-foreground));
+}
 .quiet-danger:hover:not(:disabled),
 .quiet-danger[data-armed] {
   border-color: rgb(248 113 113 / 0.6);
@@ -979,6 +990,37 @@ kbd {
   font-family: inherit;
   font-size: 11px;
   text-align: center;
+}
+
+/* ─── Closing during a build ────────────────────────────────────────────── */
+#leave {
+  width: min(400px, calc(100vw - 48px));
+  margin: auto;
+  padding: 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: #0e0e0c;
+  box-shadow: 0 30px 90px rgb(0 0 0 / 0.6);
+  color: #f5f5f4;
+}
+#leave::backdrop {
+  background: rgb(0 0 0 / 0.62);
+}
+#leave h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+#leave p {
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.answers {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
 }
 
 /* ─── What Studio has to say ────────────────────────────────────────────── */

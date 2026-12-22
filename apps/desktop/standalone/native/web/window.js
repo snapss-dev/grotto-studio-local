@@ -1,7 +1,8 @@
-// The app's own window: fullscreen, quitting, choosing a folder.
+// The app's own window: fullscreen, closing, choosing a folder.
 //
 // The window listens only to this page. Each request carries the page's own
-// address, which a game's frame never learns.
+// address, which a game's frame never learns. What it answers arrives as events:
+// studio-fullscreen, studio-folder, studio-open-worlds, studio-closing.
 const listeners = new Set();
 let fullscreen = false;
 
@@ -37,6 +38,14 @@ export const toggleFullscreen = () => setFullscreen(!fullscreen);
 export function quit() {
   if (window.ipc) ask("quit");
   else window.close();
+}
+
+let busy = false;
+/** While something is building, closing the window asks this page first (studio-closing). */
+export function setBusy(next) {
+  if (next === busy) return;
+  busy = next;
+  ask(busy ? "busy-on" : "busy-off");
 }
 
 window.addEventListener("studio-fullscreen", (event) => changed(Boolean(event.detail?.fullscreen)));
