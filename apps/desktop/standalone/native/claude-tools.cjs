@@ -1,4 +1,7 @@
 "use strict";
+// Studio's tools for a Claude Code session the maker runs in their own
+// terminal. The project's .mcp.json names this program; it passes messages on
+// to the open Studio window and never sees a sign-in.
 const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
@@ -24,6 +27,8 @@ async function externalTools({ gateway, data, resources, library, harness }) {
   const { writeFileAtomic } = require(path.join(harness, "workspace/tree"));
   const channels = new Map();
   const directory = path.join(data, "project-tools");
+  /** How the terminal's side reaches this window. It changes each time Studio opens. */
+  const keyFile = (id) => path.join(directory, id + ".json");
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   await mcp.listen();
   function attach(id) {
@@ -74,59 +79,64 @@ async function externalTools({ gateway, data, resources, library, harness }) {
         );
       },
     });
-    const file = path.join(directory, id + ".json");
+    const file = keyFile(id);
     writeFileAtomic(file, JSON.stringify({ url: channel.url, token: channel.token }));
     fs.chmodSync(file, 0o600);
     channels.set(id, channel);
   }
+  /**
+   * Puts Studio's entry in the project's .mcp.json, beside whatever else is there.
+   * An entry from another install of Studio is brought up to date. With `add` off,
+   * a project whose maker took the entry out is left alone.
+   */
+  function register(id, { add }) {
+    const entry = {
+      type: "stdio",
+      command: process.execPath,
+      args: [path.join(resources, "claude-tools.cjs"), keyFile(id)],
+    };
+    const config = path.join(gateway.store.getProject(id).directory, ".mcp.json");
+    const stat = fs.lstatSync(config, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.size > 1024 * 1024))
+      throw Error("Studio cannot change this project's .mcp.json.");
+    let previous = {};
+    try {
+      if (stat) previous = JSON.parse(fs.readFileSync(config, "utf8"));
+    } catch {
+      previous = null;
+    }
+    const plain = (value) => value && typeof value === "object" && !Array.isArray(value);
+    if (!plain(previous) || (previous.mcpServers && !plain(previous.mcpServers)))
+      throw Error("This project's .mcp.json has a mistake in it. Fix it, then try again.");
+    const found = previous.mcpServers?.grotto;
+    if (found ? found.args?.[1] !== keyFile(id) : !add) {
+      if (!add) return;
+      throw Error("This project already uses another tool server named grotto.");
+    }
+    if (JSON.stringify(found) === JSON.stringify(entry)) return;
+    const mcpServers = { ...previous.mcpServers, grotto: entry };
+    writeFileAtomic(config, JSON.stringify({ ...previous, mcpServers }, null, 2) + "\n");
+  }
   for (const id of library.connected()) {
     try {
-      if (!gateway.store.getProject(id).deletedAt) attach(id);
+      if (gateway.store.getProject(id).deletedAt) continue;
+      attach(id);
+      register(id, { add: false });
     } catch {
-      /* removed projects */
+      /* a project that is gone, or a file its maker is editing */
     }
   }
   return {
     connect(id) {
-      const project = gateway.store.getProject(id);
-      const entry = {
-        type: "stdio",
-        command: process.execPath,
-        args: [path.join(resources, "claude-tools.cjs"), path.join(directory, id + ".json")],
-      };
-      const config = path.join(project.directory, ".mcp.json");
-      const stat = fs.lstatSync(config, { throwIfNoEntry: false });
-      if (stat && (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024))
-        throw Error("The project's existing MCP configuration cannot be safely updated.");
-      const previous = stat ? JSON.parse(fs.readFileSync(config, "utf8")) : {};
-      if (
-        !previous ||
-        Array.isArray(previous) ||
-        typeof previous !== "object" ||
-        (previous.mcpServers &&
-          (typeof previous.mcpServers !== "object" || Array.isArray(previous.mcpServers)))
-      )
-        throw Error("The project's MCP configuration is invalid.");
-      const found = previous.mcpServers?.grotto;
-      if (found && JSON.stringify(found) !== JSON.stringify(entry))
-        throw Error("This project already has a different MCP server named grotto.");
+      register(id, { add: true });
       attach(id);
-      if (!found)
-        writeFileAtomic(
-          config,
-          JSON.stringify(
-            { ...previous, mcpServers: { ...previous.mcpServers, grotto: entry } },
-            null,
-            2,
-          ) + "\n",
-        );
       library.connect(id);
       return { connected: true };
     },
     async close() {
       for (const [id, channel] of channels) {
         channel.close();
-        fs.rmSync(path.join(directory, id + ".json"), { force: true });
+        fs.rmSync(keyFile(id), { force: true });
       }
       await mcp.close();
     },
@@ -162,7 +172,7 @@ async function transport(file) {
             id: message.id,
             error: {
               code: -32603,
-              message: "Open Grotto Studio Local and reconnect this project's tools.",
+              message: "Open Grotto Studio Local first. These tools work while its window is open.",
             },
           }) + "\n",
         );

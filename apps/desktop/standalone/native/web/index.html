@@ -5,416 +5,403 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Grotto Studio Local</title>
     <link rel="icon" href="grotto.png" />
-    <link rel="stylesheet" href="studio.css" />
+    <!-- surface.css carries the website's base styles, so this page's own come after it. -->
     <link rel="stylesheet" href="surface.css" />
+    <link rel="stylesheet" href="studio.css" />
     <script type="module" src="studio.js"></script>
   </head>
   <body>
-    <header class="top">
-      <img src="grotto.png" width="28" height="28" alt="The Grotto" /><strong>Studio</strong
-      ><button id="libraryToggle" aria-label="Open games and threads" aria-expanded="false">
-        Games</button
-      ><button id="headerNew">New game</button><span class="location"><i></i> Local</span>
-      <span class="spacer"></span
-      ><button id="exportBtn" hidden title="Export a playable web build">Export</button
-      ><button id="files" hidden>Show files</button
-      ><button id="headerFullscreen" title="Toggle fullscreen (F11)">Fullscreen</button
-      ><button id="headerSettings" title="General settings (Ctrl+,)">Settings</button
-      ><button id="cloud" title="Open Grotto Cloud in your browser">Cloud Studio ↗</button
-      ><button id="headerQuit" class="danger-ghost" hidden title="Exit Grotto Studio Local">
-        Exit
+    <!-- Icons: Lucide (https://lucide.dev), ISC License. -->
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="m21 3-7 7" /><path d="m3 21 7-7" /><path d="M9 21H3v-6" /></symbol>
+      <symbol id="i-shrink" viewBox="0 0 24 24"><path d="m14 10 7-7" /><path d="M20 10h-6V4" /><path d="m3 21 7-7" /><path d="M4 14h6v6" /></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol>
+      <symbol id="i-world" viewBox="0 0 24 24"><path d="M21.54 15H17a2 2 0 0 0-2 2v4.54" /><path d="M7 3.34V5a3 3 0 0 0 3 3a2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17" /><path d="M11 21.95V18a2 2 0 0 0-2-2a2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05" /><circle cx="12" cy="12" r="10" /></symbol>
+      <symbol id="i-game" viewBox="0 0 24 24"><line x1="6" x2="10" y1="11" y2="11" /><line x1="8" x2="8" y1="9" y2="13" /><line x1="15" x2="15.01" y1="12" y2="12" /><line x1="18" x2="18.01" y1="10" y2="10" /><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z" /><path d="M6 12h16" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /><path d="M12 8v6" /><path d="M9 11h6" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol>
+      <symbol id="i-quit" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol>
+      <symbol id="i-warning" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" /></symbol>
+      <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8" /><rect width="16" height="12" x="4" y="8" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" /></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01" /><path d="M12 12h.01" /><path d="M14 8h.01" /><path d="M16 12h.01" /><path d="M18 8h.01" /><path d="M6 8h.01" /><path d="M7 16h10" /><path d="M8 12h.01" /><rect width="20" height="16" x="2" y="4" rx="2" /></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5" /><path d="M15 8V2" /><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" /><path d="M9 8V2" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+      <symbol id="i-update" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m16 12-4-4-4 4" /><path d="M12 16V8" /></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+    </svg>
+
+    <header id="top">
+      <button type="button" id="home" aria-label="Studio home" title="Start something new">
+        <img src="grotto.png" width="28" height="28" alt="" /><strong>Studio</strong
+        ><span class="badge">Local</span>
+      </button>
+      <span class="rule"></span>
+      <button
+        type="button"
+        id="libraryToggle"
+        class="tool"
+        aria-expanded="false"
+        aria-controls="library"
+        title="Your Worlds and games (Ctrl+K)"
+      >
+        <svg><use href="#i-grid" /></svg><span>Projects</span>
+      </button>
+      <button type="button" id="headerNew" class="tool" title="Start something new (Ctrl+N)">
+        <svg><use href="#i-plus" /></svg><span>New</span>
+      </button>
+      <div id="place" hidden>
+        <svg><use id="placeIcon" href="#i-game" /></svg>
+        <span id="projectTitle"></span>
+        <span id="kind"></span>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" id="update" class="tool accent" hidden>
+        <svg><use href="#i-update" /></svg><span>Update available</span>
+      </button>
+      <button type="button" id="files" class="tool" title="Open this game’s folder" hidden>
+        <svg><use href="#i-folder" /></svg><span>Open folder</span>
+      </button>
+      <button
+        type="button"
+        id="exportBtn"
+        class="tool"
+        title="Save a copy that plays in any browser"
+        hidden
+      >
+        <svg><use href="#i-export" /></svg><span>Export</span>
+      </button>
+      <button type="button" id="headerFullscreen" class="tool icon" aria-label="Fullscreen">
+        <svg><use id="fullscreenIcon" href="#i-expand" /></svg>
+      </button>
+      <button type="button" id="headerSettings" class="tool icon" aria-label="Settings">
+        <svg><use href="#i-settings" /></svg>
+      </button>
+      <button type="button" id="headerQuit" class="tool icon" aria-label="Quit Studio" title="Quit Studio" hidden>
+        <svg><use href="#i-quit" /></svg>
       </button>
     </header>
-    <div class="shell">
-      <div id="libraryBackdrop" hidden></div>
-      <aside id="library" aria-label="Project library">
-        <div class="aside-head">
-          <h2>Projects</h2>
-          <div class="aside-actions">
-            <button id="new" aria-label="Create a project" title="New project">＋</button>
-            <button id="closeLibrary" aria-label="Close projects" title="Close">×</button>
-          </div>
-        </div>
-        <div class="library-search">
-          <input
-            id="librarySearch"
-            type="search"
-            placeholder="Filter projects…"
-            aria-label="Filter projects"
-            autocomplete="off"
-          />
-        </div>
-        <nav id="projects" aria-label="Your projects"></nav>
-        <div id="previous" hidden>
-          <h2>Previous chats</h2>
-          <nav id="history"></nav>
-        </div>
-        <div class="aside-foot">
-          <button id="libraryOpenFolder" type="button">Open folder…</button>
-          <button id="librarySettings" type="button">Settings</button>
-        </div>
-      </aside>
-      <section id="welcome" class="welcome">
-        <div class="new-project">
-          <h1>What do you want to build?</h1>
+
+    <div id="shell">
+      <section id="welcome" aria-labelledby="welcomeTitle" hidden>
+        <div class="column">
+          <div class="mark"><svg><use href="#i-bot" /></svg></div>
+          <h1 id="welcomeTitle">What do you want to build?</h1>
+          <p class="lead">Describe a World or a game. B.O.B. builds it on this computer.</p>
           <div id="creationSelector"></div>
-          <form id="createForm">
-            <label for="title">Project name</label
-            ><input id="title" maxlength="120" placeholder="Untitled world" autocomplete="off" />
-            <label id="dimensionRow" hidden
-              >Game format<select id="dimension">
-                <option value="threejs">3D game</option>
-                <option value="html5">2D game</option>
-              </select></label
-            >
-            <button class="primary" id="create" disabled>Create world</button>
-            <button type="button" id="openFolder">Open a game folder…</button>
+          <form id="startForm" class="compose" data-tutorial="studio-prompt">
+            <textarea id="idea" maxlength="40000" rows="2" aria-label="Describe what to build"></textarea>
+            <button type="submit" id="start" class="send" aria-label="Build it" disabled>
+              <svg><use href="#i-send" /></svg>
+            </button>
+            <div class="compose-foot">
+              <div id="welcomePicker" class="slot"></div>
+              <fieldset id="format" hidden>
+                <legend class="sr-only">Game format</legend>
+                <label><input type="radio" name="format" value="threejs" checked /><span>3D</span></label>
+                <label><input type="radio" name="format" value="html5" /><span>2D</span></label>
+              </fieldset>
+            </div>
           </form>
+          <p id="welcomeWaiting" class="waiting" role="status" hidden>
+            <span></span><button type="button" data-stop-waiting>Cancel</button>
+          </p>
+          <div class="under-compose">
+            <span>Enter to send · Shift+Enter for a new line</span>
+            <button type="button" id="startEmpty" class="link"></button>
+          </div>
+          <div id="welcomeConnect" class="slot"></div>
+          <div id="starters"></div>
+          <p class="welcome-foot">
+            <button type="button" id="openFolder" class="link">
+              <svg><use href="#i-folder" /></svg>Open a game folder…
+            </button>
+          </p>
         </div>
       </section>
-      <main id="workspace" hidden>
-        <section id="scene" aria-label="Playtest">
-          <div class="scene-head">
-            <div>
-              <small id="kind"></small>
-              <h1 id="projectTitle"></h1>
-            </div>
-            <button id="refresh" title="Reload preview" aria-label="Reload preview">↻</button>
+
+      <main id="workspace" data-studio-local-mode hidden>
+        <section id="chatPanel" aria-label="Chat with B.O.B.">
+          <div class="chat-head">
+            <h2 id="chatTitle">B.O.B.</h2>
+            <div id="wardrobeButtons"></div>
+            <select id="threads" aria-label="Conversation"></select>
+            <button
+              type="button"
+              id="newThread"
+              class="tool icon"
+              aria-label="New conversation"
+              title="Start a new conversation about this project"
+            >
+              <svg><use href="#i-chat" /></svg>
+            </button>
+            <button type="button" id="closeChat" class="tool icon" aria-label="Close chat" title="Close (Esc)" hidden>
+              <svg><use href="#i-close" /></svg>
+            </button>
           </div>
-          <div class="stage" id="stage">
+          <div id="wardrobeDrawer"></div>
+          <div id="messages" role="log" aria-label="Conversation" tabindex="0"></div>
+          <div class="dock">
+            <div id="chatConnect" class="slot"></div>
+            <p id="chatWaiting" class="waiting" role="status" hidden>
+              <span></span><button type="button" data-stop-waiting>Cancel</button>
+            </p>
+            <form id="chatForm" class="compose">
+              <div id="pinned" hidden>
+                <img alt="" /><span>About this view</span
+                ><button type="button" class="tool icon" id="unpin" aria-label="Remove the view">
+                  <svg><use href="#i-close" /></svg>
+                </button>
+              </div>
+              <textarea id="prompt" maxlength="40000" rows="2" aria-label="Message B.O.B."></textarea>
+              <button type="submit" id="send" class="send" aria-label="Send message" disabled>
+                <svg><use href="#i-send" /></svg>
+              </button>
+              <button type="button" id="stop" class="send stop" aria-label="Stop the build" title="Stop the build" hidden>
+                <svg><use href="#i-stop" /></svg>
+              </button>
+              <div class="compose-foot">
+                <div id="chatPicker" class="slot"></div>
+                <span class="hint">Enter to send · Shift+Enter for a new line</span>
+              </div>
+            </form>
+          </div>
+        </section>
+        <section id="scene" aria-label="Preview">
+          <div class="scene-head">
+            <h2>Preview</h2>
+            <span id="version"></span>
+            <button type="button" id="refresh" class="tool icon" title="Start the game again" aria-label="Start the game again">
+              <svg><use href="#i-reload" /></svg>
+            </button>
+          </div>
+          <div class="stage">
             <div id="browserWorld"></div>
             <iframe
               id="game"
-              title="Game playtest"
+              title="Your game"
               sandbox="allow-scripts allow-same-origin allow-pointer-lock"
               hidden
             ></iframe>
-            <div id="worldBar" hidden role="toolbar" aria-label="Window and studio controls">
-              <button type="button" id="worldProjects" title="Browse or switch projects">
-                Projects
-              </button>
-              <button
-                type="button"
-                id="worldSettings"
-                aria-label="Open general settings"
-                title="General settings (Ctrl+,)"
-              >
-                Settings
-              </button>
-              <button
-                type="button"
-                id="worldFullscreen"
-                aria-label="Enter fullscreen"
-                title="Toggle fullscreen (F11)"
-              >
-                Fullscreen
-              </button>
-              <button
-                type="button"
-                id="worldQuit"
-                class="danger-ghost"
-                aria-label="Exit Grotto Studio Local"
-                title="Exit Grotto Studio Local"
-              >
-                Exit
-              </button>
+            <div id="sceneInfo" role="status" hidden>
+              <svg><use id="sceneIcon" href="#i-game" /></svg>
+              <strong></strong><span></span>
             </div>
-            <div id="sceneInfo" role="status"></div>
-          </div>
-          <div class="scene-foot"><span id="version"></span></div>
-        </section>
-        <section class="chat" id="chatPanel" aria-label="Project chat">
-          <div class="chat-head">
-            <h2 id="chatTitle">Chat</h2>
-            <div id="wardrobeButtons"></div>
-            <select id="threads" aria-label="Conversation"></select
-            ><button id="newThread" aria-label="New conversation">＋</button
-            ><button id="closeChat" hidden aria-label="Close chat and return to world">×</button>
-          </div>
-          <div id="wardrobeDrawer"></div>
-          <div id="messages" role="log" aria-label="Conversation messages"></div>
-          <p id="progress" role="status" hidden></p>
-          <div class="composer">
-            <div id="accountRow">
-              <span id="account" role="status">Checking providers…</span
-              ><button id="action" hidden></button>
-            </div>
-            <form id="googleCode" hidden>
-              <label
-                >Google sign-in code
-                <input id="authCode" type="password" autocomplete="off" maxlength="4096" /></label
-              ><button>Finish sign-in</button>
-            </form>
-            <form id="chatForm">
-              <textarea
-                id="prompt"
-                data-tutorial="studio-prompt"
-                maxlength="40000"
-                rows="2"
-                placeholder="Tell B.O.B. what to build or change…"
-                aria-label="Message B.O.B."
-              ></textarea>
-              <div class="compose-foot">
-                <label
-                  ><span>Provider</span
-                  ><select id="provider" aria-label="Provider">
-                    <option value="codex">Codex</option>
-                    <option value="antigravity">Antigravity</option>
-                    <option value="claude-code">Claude Code</option>
-                  </select></label
-                >
-                <label id="modelRow"
-                  ><span>Model</span
-                  ><select id="model" aria-label="Model"></select
-                ></label>
-                <label id="effortRow"
-                  ><span>Reasoning</span
-                  ><select id="effort" aria-label="Reasoning"></select
-                ></label>
-                <button id="send" class="primary" type="submit" aria-label="Send message">↑</button
-                ><button id="stop" type="button" aria-label="Stop build" hidden>■</button>
-              </div>
-            </form>
           </div>
         </section>
       </main>
+
+      <div id="libraryBackdrop" hidden></div>
+      <aside id="library" aria-label="Your projects" inert>
+        <div class="library-head">
+          <h2>Your projects</h2>
+          <button type="button" id="new" class="tool"><svg><use href="#i-plus" /></svg><span>New</span></button>
+          <button type="button" id="closeLibrary" class="tool icon" aria-label="Close projects">
+            <svg><use href="#i-close" /></svg>
+          </button>
+        </div>
+        <label class="library-search">
+          <svg><use href="#i-search" /></svg>
+          <input id="librarySearch" type="search" placeholder="Search" aria-label="Search your projects" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="library-list">
+          <nav id="projects" aria-label="Projects"></nav>
+          <div id="previous" hidden>
+            <h3>From the earlier Studio Local</h3>
+            <nav id="history" aria-label="Earlier chats"></nav>
+          </div>
+        </div>
+        <div class="library-foot">
+          <button type="button" id="libraryOpenFolder" class="tool">
+            <svg><use href="#i-folder" /></svg><span>Open a folder…</span>
+          </button>
+          <button type="button" id="libraryCloud" class="tool">
+            <svg><use href="#i-out" /></svg><span>Studio on the web</span>
+          </button>
+        </div>
+      </aside>
     </div>
 
     <div id="settingsBackdrop" hidden>
-      <div
-        id="settingsModal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settingsHeading"
-      >
+      <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsHeading">
         <div class="settings-head">
-          <div>
-            <h2 id="settingsHeading">Settings</h2>
-            <p class="settings-sub" id="settingsVersion">Grotto Studio Local</p>
-          </div>
-          <button type="button" id="closeSettings" aria-label="Close settings">×</button>
+          <h2 id="settingsHeading">Settings</h2>
+          <button type="button" id="closeSettings" class="tool icon" aria-label="Close settings">
+            <svg><use href="#i-close" /></svg>
+          </button>
         </div>
         <div class="settings-body">
-          <nav class="settings-nav" role="tablist" aria-label="Settings sections">
-            <button type="button" role="tab" aria-selected="true" data-settings-tab="general">
-              General
+          <div class="settings-nav" role="tablist" aria-label="Settings" aria-orientation="vertical">
+            <button type="button" role="tab" id="tab-general" aria-controls="pane-general" data-settings-tab="general">
+              <svg><use href="#i-sliders" /></svg>General
             </button>
-            <button type="button" role="tab" aria-selected="false" data-settings-tab="providers">
-              AI Providers
+            <button type="button" role="tab" id="tab-ai" aria-controls="pane-ai" data-settings-tab="ai">
+              <svg><use href="#i-plug" /></svg>AI
             </button>
-            <button type="button" role="tab" aria-selected="false" data-settings-tab="world">
-              World &amp; Graphics
+            <button type="button" role="tab" id="tab-world" aria-controls="pane-world" data-settings-tab="world">
+              <svg><use href="#i-world" /></svg>Worlds
             </button>
-            <button type="button" role="tab" aria-selected="false" data-settings-tab="shortcuts">
-              Shortcuts
+            <button type="button" role="tab" id="tab-shortcuts" aria-controls="pane-shortcuts" data-settings-tab="shortcuts">
+              <svg><use href="#i-keyboard" /></svg>Shortcuts
             </button>
-          </nav>
+          </div>
           <div class="settings-content">
-            <section class="settings-pane" data-settings-pane="general">
-              <div class="settings-group">
-                <h3>Window &amp; Fullscreen</h3>
-                <div class="settings-row">
-                  <div>
-                    <div class="settings-label">Window mode</div>
-                    <div class="settings-desc" id="settingsFullscreenState">Windowed</div>
+            <section role="tabpanel" id="pane-general" aria-labelledby="tab-general" data-settings-pane="general">
+              <div class="settings-group" id="settingsProjectSection" hidden>
+                <h3>This project</h3>
+                <form id="settingsRenameForm" class="row">
+                  <label class="grow">
+                    <span class="sr-only">Project name</span>
+                    <input id="settingsProjectName" class="field" maxlength="120" autocomplete="off" spellcheck="false" />
+                  </label>
+                  <button type="submit" class="button">Rename</button>
+                </form>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Folder</p>
+                    <p class="note path" id="settingsProjectFolder"></p>
                   </div>
-                  <button type="button" id="settingsToggleFullscreen">Enter fullscreen</button>
+                  <button type="button" id="settingsRevealProject" class="button">Open</button>
                 </div>
-                <label class="settings-row settings-check">
-                  <div>
-                    <div class="settings-label">Open worlds in fullscreen automatically</div>
-                    <div class="settings-desc">
-                      Off by default so window controls stay visible. Press F11 anytime to toggle.
-                    </div>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Export for the web</p>
+                    <p class="note" id="settingsExportNote" role="status">Saves a copy that plays in any browser.</p>
                   </div>
-                  <input type="checkbox" id="prefWorldFullscreen" />
+                  <button type="button" id="settingsExportProject" class="button">Export</button>
+                </div>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Remove from Studio</p>
+                    <p class="note" id="settingsRemoveNote">Its folder and files stay on this computer.</p>
+                  </div>
+                  <button type="button" id="settingsRemoveProject" class="button quiet-danger">Remove</button>
+                </div>
+              </div>
+              <div class="settings-group">
+                <h3>Studio</h3>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Projects folder</p>
+                    <p class="note path" id="settingsWorkspaceRoot"></p>
+                  </div>
+                  <button type="button" id="settingsOpenWorkspace" class="button">Open</button>
+                </div>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Fullscreen</p>
+                    <p class="note">F11 works anywhere.</p>
+                  </div>
+                  <button type="button" id="settingsToggleFullscreen" class="button">Enter fullscreen</button>
+                </div>
+                <label class="row">
+                  <span class="grow"><span class="name">Open Worlds in fullscreen</span></span>
+                  <input type="checkbox" role="switch" id="prefWorldFullscreen" class="switch" />
                 </label>
               </div>
-
               <div class="settings-group">
-                <h3>Workspace</h3>
-                <div class="settings-row">
-                  <div class="settings-grow">
-                    <div class="settings-label">Local projects folder</div>
-                    <div class="settings-desc mono" id="settingsWorkspaceRoot">—</div>
+                <h3>About</h3>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name" id="settingsVersion">Grotto Studio Local</p>
+                    <p class="note" id="settingsUpdateNote" role="status"></p>
                   </div>
-                  <button type="button" id="settingsOpenWorkspace">Open folder</button>
+                  <button type="button" id="settingsUpdate" class="button">Check for updates</button>
                 </div>
-              </div>
-
-              <div class="settings-group" id="settingsProjectSection" hidden>
-                <h3>Current project</h3>
-                <form class="settings-rename" id="settingsRenameForm">
-                  <label class="sr-only" for="settingsProjectName">Project name</label>
-                  <input
-                    id="settingsProjectName"
-                    maxlength="120"
-                    autocomplete="off"
-                    placeholder="Project name"
-                  />
-                  <button type="submit">Rename</button>
-                </form>
-                <div class="settings-actions-row">
-                  <button type="button" id="settingsRevealProject">Show files</button>
-                  <button type="button" id="settingsExportProject">Export playable web</button>
-                  <button type="button" id="settingsRemoveProject" class="danger-ghost">
-                    Remove from library
-                  </button>
-                </div>
-                <p class="settings-desc" id="settingsProjectStatus"></p>
-              </div>
-
-              <div class="settings-group">
-                <h3>Application</h3>
-                <div class="settings-actions-row">
-                  <button type="button" id="settingsOpenCloud">Open Grotto Cloud ↗</button>
-                  <button type="button" id="settingsQuitApp" class="danger">
-                    Exit Grotto Studio Local
-                  </button>
+                <label class="row">
+                  <span class="grow">
+                    <span class="name">Look for updates once a day</span>
+                    <span class="note">Asks enterthegrotto.xyz for the newest version number. Nothing about you or your projects is sent.</span>
+                  </span>
+                  <input type="checkbox" role="switch" id="prefUpdates" class="switch" />
+                </label>
+                <div class="links">
+                  <button type="button" class="link" data-open="guide">Guide</button>
+                  <button type="button" class="link" data-open="problem">Report a problem</button>
+                  <button type="button" class="link" data-open="source">Source code</button>
+                  <button type="button" class="link" data-open="cloud">Studio on the web</button>
                 </div>
               </div>
             </section>
 
-            <section class="settings-pane" data-settings-pane="providers" hidden>
+            <section role="tabpanel" id="pane-ai" aria-labelledby="tab-ai" data-settings-pane="ai" hidden>
               <div class="settings-group">
-                <div class="settings-group-head">
-                  <h3>Default Agent &amp; Model</h3>
-                  <button type="button" id="settingsRefreshProviders">Refresh status</button>
-                </div>
-                <div class="settings-grid">
-                  <label>
-                    <span>Default provider</span>
-                    <select id="settingsProvider">
-                      <option value="codex">Codex</option>
-                      <option value="antigravity">Antigravity</option>
-                      <option value="claude-code">Claude Code</option>
-                    </select>
-                  </label>
-                  <label id="settingsModelRow">
-                    <span>Model</span>
-                    <select id="settingsModel"></select>
-                  </label>
-                  <label id="settingsEffortRow">
-                    <span>Reasoning effort</span>
-                    <select id="settingsEffort"></select>
-                  </label>
-                </div>
+                <h3>Accounts</h3>
+                <div id="settingsAi" class="slot"></div>
               </div>
               <div class="settings-group">
-                <h3>Connections</h3>
-                <div id="settingsProviderCards" class="provider-cards"></div>
-                <form id="settingsGoogleCode" class="settings-code-form" hidden>
-                  <label>
-                    Google sign-in code
-                    <input
-                      id="settingsAuthCode"
-                      type="password"
-                      autocomplete="off"
-                      maxlength="4096"
-                    />
-                  </label>
-                  <button type="submit" class="primary">Finish sign-in</button>
-                </form>
+                <h3>Claude Code</h3>
+                <div class="row">
+                  <div class="grow">
+                    <p class="name">Build with Claude Code in your own terminal</p>
+                    <p class="note" id="claudeNote" role="status"></p>
+                  </div>
+                  <button type="button" id="claudeConnect" class="button">Add Studio’s tools</button>
+                </div>
               </div>
             </section>
 
-            <section class="settings-pane" data-settings-pane="world" hidden>
+            <section role="tabpanel" id="pane-world" aria-labelledby="tab-world" data-settings-pane="world" hidden>
               <div class="settings-group">
-                <h3>Sky &amp; Atmosphere</h3>
-                <div class="settings-row">
-                  <div>
-                    <div class="settings-label">Sky style</div>
-                    <div class="settings-desc">Applies live to 3D worlds in Engine v2.</div>
-                  </div>
-                  <select id="settingsSky" aria-label="Sky style">
+                <h3>Look</h3>
+                <div class="row">
+                  <label class="grow" for="settingsSky">
+                    <span class="name">Sky</span>
+                    <span class="note">Auto picks what this computer runs well.</span>
+                  </label>
+                  <select id="settingsSky" class="field">
                     <option value="auto">Auto</option>
                     <option value="realistic">Realistic</option>
                     <option value="stylized">Stylized</option>
                   </select>
                 </div>
               </div>
-
               <div class="settings-group">
-                <h3>Audio</h3>
-                <div class="settings-row">
-                  <div>
-                    <div class="settings-label">World volume</div>
-                    <div class="settings-desc">Master volume for spatial ambience, SFX, and footsteps.</div>
-                  </div>
-                  <div class="settings-slider">
-                    <input
-                      type="range"
-                      id="settingsAudioVolume"
-                      min="0"
-                      max="100"
-                      step="5"
-                      value="70"
-                      aria-label="World volume"
-                    />
-                    <span id="settingsAudioVolumeLabel" class="mono">70%</span>
-                  </div>
+                <h3>Sound</h3>
+                <div class="row">
+                  <label class="grow" for="settingsAudioVolume"><span class="name">Volume</span></label>
+                  <input type="range" id="settingsAudioVolume" min="0" max="100" step="5" />
+                  <output id="settingsAudioVolumeLabel" for="settingsAudioVolume"></output>
                 </div>
-                <label class="settings-row settings-check">
-                  <div>
-                    <div class="settings-label">Footstep sounds</div>
-                    <div class="settings-desc">
-                      Play soft surface-aware footsteps while walking in 3D worlds.
-                    </div>
-                  </div>
-                  <input type="checkbox" id="prefFootsteps" checked />
+                <label class="row">
+                  <span class="grow"><span class="name">Footsteps</span></span>
+                  <input type="checkbox" role="switch" id="prefFootsteps" class="switch" />
                 </label>
               </div>
             </section>
 
-            <section class="settings-pane" data-settings-pane="shortcuts" hidden>
+            <section role="tabpanel" id="pane-shortcuts" aria-labelledby="tab-shortcuts" data-settings-pane="shortcuts" hidden>
               <div class="settings-group">
-                <h3>Navigation &amp; Window</h3>
-                <dl class="shortcut-list">
-                  <div>
-                    <dt>Toggle fullscreen</dt>
-                    <dd><kbd>F11</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Exit fullscreen</dt>
-                    <dd><kbd>Alt</kbd> + <kbd>Enter</kbd> or <kbd>Esc</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Open general settings</dt>
-                    <dd><kbd>Ctrl</kbd> + <kbd>,</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Open B.O.B. chat in world</dt>
-                    <dd><kbd>Tab</kbd> or <kbd>/</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Close active panel / release mouse</dt>
-                    <dd><kbd>Esc</kbd></dd>
-                  </div>
+                <h3>Studio</h3>
+                <dl>
+                  <div><dt>Projects</dt><dd><kbd data-mod></kbd><kbd>K</kbd></dd></div>
+                  <div><dt>Start something new</dt><dd><kbd data-mod></kbd><kbd>N</kbd></dd></div>
+                  <div><dt>Settings</dt><dd><kbd data-mod></kbd><kbd>,</kbd></dd></div>
+                  <div><dt>Fullscreen</dt><dd><kbd>F11</kbd></dd></div>
+                  <div><dt>Close what is open</dt><dd><kbd>Esc</kbd></dd></div>
                 </dl>
               </div>
               <div class="settings-group">
-                <h3>World Controls</h3>
-                <dl class="shortcut-list">
-                  <div>
-                    <dt>Move</dt>
-                    <dd><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Jump / Fly up</dt>
-                    <dd><kbd>Space</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Sprint / Fly down</dt>
-                    <dd><kbd>Shift</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Interact</dt>
-                    <dd><kbd>E</kbd></dd>
-                  </div>
-                  <div>
-                    <dt>Toggle camera view</dt>
-                    <dd><kbd>V</kbd></dd>
-                  </div>
+                <h3>In a World</h3>
+                <dl>
+                  <div><dt>Chat with B.O.B.</dt><dd><kbd>Tab</kbd> or <kbd>/</kbd></dd></div>
+                  <div><dt>Move</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd></div>
+                  <div><dt>Look with the mouse</dt><dd>Double-click</dd></div>
+                  <div><dt>Jump, or fly up</dt><dd><kbd>Space</kbd></dd></div>
+                  <div><dt>Sprint, or fly down</dt><dd><kbd>Shift</kbd></dd></div>
+                  <div><dt>Use what is in front of you</dt><dd><kbd>E</kbd></dd></div>
+                  <div><dt>Change the camera</dt><dd><kbd>V</kbd></dd></div>
                 </dl>
               </div>
             </section>
@@ -423,8 +410,13 @@
       </div>
     </div>
 
-    <div id="notice" role="alert" hidden>
-      <span></span><button id="dismiss" aria-label="Dismiss message">×</button>
+    <div id="notice" hidden>
+      <svg><use id="noticeIcon" href="#i-info" /></svg>
+      <span id="noticeText"></span>
+      <button type="button" id="noticeAction" class="button" hidden></button>
+      <button type="button" id="dismiss" class="tool icon" aria-label="Dismiss">
+        <svg><use href="#i-close" /></svg>
+      </button>
     </div>
   </body>
 </html>
