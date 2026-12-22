@@ -29,9 +29,9 @@ const DARK: (u8, u8, u8, u8) = (10, 10, 9, 255);
 /// The page this program shows by itself, until Studio's own page can be opened.
 const OPENING: &str = "opening";
 const OPENING_PAGE: &str = include_str!("opening.html");
-#[cfg(windows)]
 /// How long the page may take to save on the way out.
 const SAVING: std::time::Duration = std::time::Duration::from_secs(3);
+#[cfg(windows)]
 const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 
 /// What a page in this window can ask for. Each request comes with a key only that page knows.
