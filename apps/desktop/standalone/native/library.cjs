@@ -1,8 +1,39 @@
 "use strict";
+// What Studio remembers on this computer: the page's preferences, chats carried
+// over from the earlier app, and the projects that share tools with Claude Code.
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { DatabaseSync } = require("node:sqlite");
+
+/** The only things the page can have remembered. */
+const PREFERENCES = new Set([
+  "active", // the open project
+  "kind", // World or game, on the start page
+  "provider",
+  "model",
+  "effort",
+  "accounts", // accounts that were connected last time
+  "greeted",
+  "sky",
+  "audioVolume",
+  "footsteps",
+  "appearance",
+  "worldFullscreen",
+  "updates",
+]);
+const PER_PROJECT = /^(?:draft:(?:new|l[pt][a-z0-9]{32})|thread:lp[a-z0-9]{32})$/;
+
+/** Where the earlier Electron app kept its chats. */
+function earlierChats() {
+  const base =
+    os.platform() === "win32"
+      ? process.env.APPDATA
+      : os.platform() === "darwin"
+        ? path.join(os.homedir(), "Library/Application Support")
+        : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+  return path.join(base, "Grotto Studio Local", "chats.sqlite");
+}
 
 function openLibrary(data, store) {
   const db = new DatabaseSync(path.join(data, "library.sqlite"));
@@ -11,19 +42,16 @@ function openLibrary(data, store) {
   );
   const put = (key, value) =>
     db.prepare("INSERT OR REPLACE INTO prefs VALUES(?,?)").run(key, value);
-  const previousBase =
-    os.platform() === "win32"
-      ? process.env.APPDATA
-      : os.platform() === "darwin"
-        ? path.join(os.homedir(), "Library/Application Support")
-        : process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
-  const file = path.join(previousBase, "Grotto Studio Local", "chats.sqlite");
+  const get = (key) => db.prepare("SELECT value FROM prefs WHERE key=?").get(key)?.value;
+  const file = earlierChats();
   let old;
   function legacy() {
     if (!old && fs.existsSync(file)) old = new DatabaseSync(file, { readOnly: true });
     return old;
   }
   return {
+    get,
+    put,
     preferences() {
       return Object.fromEntries(
         db
@@ -33,16 +61,9 @@ function openLibrary(data, store) {
       );
     },
     save(input) {
-      for (const [key, value] of Object.entries(input)) {
-        if (
-          !/^(active|provider|model|effort|sky|appearance|draft:(?:new|l[pt][a-z0-9]{32})|thread:lp[a-z0-9]{32})$/.test(
-            key,
-          ) ||
-          typeof value !== "string"
-        )
-          continue;
-        put(key, value.slice(0, key.startsWith("draft:") ? 40000 : 180));
-      }
+      for (const [key, value] of Object.entries(input))
+        if (typeof value === "string" && (PREFERENCES.has(key) || PER_PROJECT.test(key)))
+          put(key, value.slice(0, key.startsWith("draft:") ? 40000 : 2000));
       return { saved: true };
     },
     history() {

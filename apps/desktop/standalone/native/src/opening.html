@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" data-state="{{state}}">
+  <head>
+    <meta charset="utf-8" />
+    <title>Grotto Studio Local</title>
+    <style>
+      @font-face {
+        font-family: Geist;
+        src: url("/font.woff") format("woff");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        height: 100%;
+        background: #0a0a09;
+        color: #f3f2ee;
+        font: 14px/1.5 Geist, "Segoe UI", system-ui, sans-serif;
+        color-scheme: dark;
+      }
+      body {
+        min-height: 100%;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 32px;
+        user-select: none;
+        cursor: default;
+        background:
+          linear-gradient(rgb(255 255 255 / 3%) 1px, transparent 1px) 0 0 / 56px 56px,
+          linear-gradient(90deg, rgb(255 255 255 / 3%) 1px, transparent 1px) 0 0 / 56px 56px;
+      }
+      main {
+        width: min(100%, 460px);
+        text-align: center;
+      }
+      img {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+      }
+      h1 {
+        margin: 20px 0 0;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      p {
+        margin: 6px 0 0;
+        color: #a3a29b;
+      }
+      .bar {
+        width: 148px;
+        height: 3px;
+        margin: 22px auto 0;
+        border-radius: 3px;
+        overflow: hidden;
+        background: rgb(255 255 255 / 9%);
+      }
+      .bar::after {
+        content: "";
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: inherit;
+        background: #fa631e;
+        animation: pass 1.3s ease-in-out infinite;
+      }
+      @keyframes pass {
+        from {
+          transform: translateX(-110%);
+        }
+        to {
+          transform: translateX(270%);
+        }
+      }
+      #later {
+        min-height: 21px;
+        margin-top: 16px;
+        opacity: 0;
+        animation: show 0.4s ease 6s forwards;
+      }
+      @keyframes show {
+        to {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar::after {
+          width: 100%;
+          animation: none;
+          opacity: 0.6;
+        }
+      }
+      .actions {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 22px;
+      }
+      button {
+        height: 36px;
+        padding: 0 14px;
+        border: 1px solid rgb(255 255 255 / 16%);
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 550;
+      }
+      button:hover {
+        background: rgb(255 255 255 / 7%);
+      }
+      button.main {
+        border-color: transparent;
+        background: #fa631e;
+        color: #140803;
+      }
+      button.main:hover {
+        background: #ff7434;
+      }
+      button:focus-visible {
+        outline: 2px solid #ffb48e;
+        outline-offset: 2px;
+      }
+      pre {
+        max-height: 180px;
+        margin: 22px 0 0;
+        padding: 12px 14px;
+        overflow: auto;
+        border: 1px solid rgb(255 255 255 / 10%);
+        border-radius: 10px;
+        background: rgb(255 255 255 / 3%);
+        color: #a3a29b;
+        font: 12px/1.55 "Cascadia Mono", Consolas, ui-monospace, monospace;
+        text-align: left;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+        cursor: text;
+      }
+      .trouble,
+      [data-state="failed"] .wait,
+      [data-state="stopped"] .wait,
+      .stopped,
+      [data-state="stopped"] .failed {
+        display: none;
+      }
+      [data-state="failed"] .trouble,
+      [data-state="stopped"] .trouble {
+        display: block;
+      }
+      [data-state="stopped"] .stopped {
+        display: inline;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/mark.png" alt="" />
+      <div class="wait" role="status">
+        <h1>Opening Studio…</h1>
+        <div class="bar"></div>
+        <p id="later">The first time takes a little longer.</p>
+      </div>
+      <div class="trouble" role="alert">
+        <h1><span class="failed">Studio did not open</span><span class="stopped">Studio stopped</span></h1>
+        <p>Your projects are safe on this computer.</p>
+        <div class="actions">
+          <button class="main" id="retry">Try again</button>
+          <button id="copy">Copy details</button>
+          <button id="quit">Quit</button>
+        </div>
+        <pre id="details" tabindex="0" aria-label="Details">{{details}}</pre>
+      </div>
+    </main>
+    <script>
+      const ask = (action) => window.ipc.postMessage(action + " {{key}}");
+      const part = (id) => document.getElementById(id);
+      part("retry").onclick = () => ask("retry");
+      part("quit").onclick = () => ask("quit");
+      part("copy").onclick = () => {
+        getSelection().selectAllChildren(part("details"));
+        document.execCommand("copy");
+        part("copy").textContent = "Copied";
+      };
+      if (document.documentElement.dataset.state !== "opening") part("retry").focus();
+      addEventListener("contextmenu", (event) => event.target.closest("pre") || event.preventDefault());
+    </script>
+  </body>
+</html>

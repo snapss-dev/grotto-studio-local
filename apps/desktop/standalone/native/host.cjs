@@ -1,221 +1,233 @@
 "use strict";
+// The program behind the window. It serves the window's page, keeps what the
+// page remembers, and starts Grotto's local runtime, which does the building.
 const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { accountState, command, readModels } = require("./codex.cjs");
 const { openLibrary } = require("./library.cjs");
+const { externalTools } = require("./claude-tools.cjs");
+const { releaseCheck } = require("./release.cjs");
 
-async function start({ resources = __dirname, data, root, drivers } = {}) {
+const SITE = "https://www.enterthegrotto.xyz";
+const REPOSITORY = "https://github.com/snapss-dev/grotto-studio-local";
+/** The pages Studio opens in the browser. The window names one and never sends an address. */
+const PAGES = {
+  guide: SITE + "/studio/local",
+  download: SITE + "/studio/local#download",
+  problem: SITE + "/help",
+  source: REPOSITORY,
+  worlds: SITE + "/worlds/app",
+  studio: SITE + "/studio/app",
+};
+const FONT = "font/woff";
+const PNG = "image/png";
+const SVG = "image/svg+xml";
+const SCRIPT = "text/javascript";
+const ASSETS = {
+  "studio.css": ["web/studio.css", "text/css"],
+  "studio.js": ["web/studio.js", SCRIPT],
+  "window.js": ["web/window.js", SCRIPT],
+  "surface.js": ["runtime/viewport/surface.js", SCRIPT],
+  "surface.css": ["runtime/viewport/surface.css", "text/css"],
+  "grotto.png": ["runtime/viewport/grotto.png", PNG],
+  "openai.svg": ["runtime/viewport/openai.svg", SVG],
+  "google.svg": ["runtime/viewport/google.svg", SVG],
+  "GeistVF.woff": ["runtime/viewport/GeistVF.woff", FONT],
+  "Rubik-Regular.woff": ["runtime/viewport/Rubik-Regular.woff", FONT],
+  "Rubik-SemiBold.woff": ["runtime/viewport/Rubik-SemiBold.woff", FONT],
+  "Rubik-ExtraBold.woff": ["runtime/viewport/Rubik-ExtraBold.woff", FONT],
+};
+// The World engine asks for its own files at this fixed address.
+const ENGINE = {
+  "/engine/v2/grotto_wasm.js": ["runtime/viewport/grotto_wasm.js", SCRIPT],
+  "/engine/v2/grotto_wasm_bg.wasm": ["runtime/viewport/grotto_wasm_bg.wasm", "application/wasm"],
+};
+const BODY_LIMIT = 256_000;
+// Long enough for the page to be on screen before the compiler takes over.
+const WARM_AFTER_MS = 2500;
+
+async function readBody(req) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > BODY_LIMIT) throw Error("The request is too large.");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString() || "{}");
+}
+
+/**
+ * Starts Studio and answers with the address of its page.
+ * `drivers`, `openPage` and `releaseUrl` stand in for real accounts, the browser and the website in tests.
+ */
+async function start({ resources = __dirname, data, root, drivers, openPage, releaseUrl } = {}) {
   const harness = path.join(resources, "runtime/services/studio-local/src");
   const { startGateway } = require(path.join(harness, "gateway"));
   const { createAgentRegistry } = require(path.join(harness, "agents"));
-  const cli = path.join(resources, "codex/bin", os.platform() === "win32" ? "codex.exe" : "codex");
-  const codex = require(path.join(harness, "agents/codex"));
-  const google = require(path.join(harness, "agents/antigravity"));
-  const claude = require(path.join(harness, "agents/claude-code"));
-  const env = {
-    ...process.env,
-    PATH: [path.dirname(cli), path.dirname(process.execPath), process.env.PATH].join(
-      path.delimiter,
-    ),
-  };
-  const studio = root || process.env.GROTTO_STUDIO_HOME || path.join(os.homedir(), "Grotto Studio");
+  const { hasCustomWorldCode } = require(path.join(harness, "gateway/world-editor"));
+  const { readTree } = require(path.join(harness, "workspace/tree"));
+  openPage ||= require(path.join(harness, "setup")).openInBrowser;
+  const { version } = JSON.parse(fs.readFileSync(path.join(resources, "version.json"), "utf8"));
   fs.mkdirSync(data, { recursive: true });
-  const registry =
-    drivers ||
-    createAgentRegistry(
-      [
-        {
-          ...codex,
-          async detect() {
-            const ready = (await accountState(cli, data)) === "ready";
-            return {
-              id: "codex",
-              label: "Codex",
-              vendor: "OpenAI",
-              installed: true,
-              signedIn: ready,
-              ready,
-              models: [
-                { id: "default", label: "Codex default" },
-                ...(await readModels(cli, data, ready)),
-              ],
-              efforts: codex.EFFORTS,
-            };
-          },
-        },
-        google,
-        claude,
-      ],
-      { offered: new Set(["codex", "antigravity"]) },
-    );
-  const key = crypto.randomBytes(32).toString("hex");
-  const base = "/studio/" + key + "/";
-  let gateway, library, external, origin, login;
-  const assets = {
-    "studio.css": ["web/studio.css", "text/css"],
-    "studio.js": ["web/studio.js", "text/javascript"],
-    "world.js": ["web/world.js", "text/javascript"],
-    "brand.png": ["web/brand.png", "image/png"],
-    "surface.js": ["runtime/viewport/surface.js", "text/javascript"],
-    "surface.css": ["runtime/viewport/surface.css", "text/css"],
-    "grotto.png": ["runtime/viewport/grotto.png", "image/png"],
-    ...Object.fromEntries(
-      ["Regular", "SemiBold", "ExtraBold"].map((weight) => [
-        "Rubik-" + weight + ".woff",
-        ["runtime/viewport/Rubik-" + weight + ".woff", "font/woff"],
-      ]),
-    ),
-    "grotto_wasm.js": ["runtime/viewport/grotto_wasm.js", "text/javascript"],
-    "grotto_wasm_bg.wasm": ["runtime/viewport/grotto_wasm_bg.wasm", "application/wasm"],
+
+  const base = "/studio/" + crypto.randomBytes(32).toString("hex") + "/";
+  let gateway, library, external, checkRelease, origin, warming;
+
+  /** A World's own code runs in Studio's page and can do what Studio can, so a World from outside is asked about once. */
+  function openProjectFolder(folder, trusted) {
+    const directory = fs.realpathSync(folder);
+    const known = gateway.store
+      .listProjects({ includeDeleted: true })
+      .find((item) => item.directory === directory);
+    // A project that was removed comes back with its conversations.
+    if (known) return { id: (known.deletedAt ? gateway.store.restoreProject(known.id) : known).id };
+    const name = path.basename(directory);
+    const world = fs.existsSync(path.join(directory, "world/world.json"));
+    if (world && !trusted && hasCustomWorldCode(readTree(directory).files)) return { trust: { name, folder } };
+    const { id } = gateway.store.createProject({
+      name,
+      existingDirectory: directory,
+      creationKind: world ? "worlds" : "studio",
+    });
+    return { id };
+  }
+
+  /** What the page can ask for, beside the local runtime's own API. */
+  const actions = {
+    preferences: (input) => library.save(input),
+    update: ({ now }) => checkRelease(now === true),
+    "resume-previous": ({ id }) => library.resume(id),
+    "open-folder": ({ folder, trusted }) => openProjectFolder(folder, trusted === true),
+    "claude-tools": ({ projectId }) => external.connect(projectId),
+    async open({ page }) {
+      if (!Object.hasOwn(PAGES, page)) throw Error("Studio does not know that page.");
+      if (!(await openPage(PAGES[page]))) throw Error("Your browser did not open. Go to " + PAGES[page]);
+      return { opened: true };
+    },
   };
-  const send = (res, code, value) => {
+
+  function session() {
+    // The first build needs the compiler. Loading it now keeps that build from waiting.
+    warming ||= setTimeout(() => gateway.warm(), WARM_AFTER_MS).unref();
+    return {
+      origin: gateway.origin,
+      token: gateway.token,
+      root: gateway.root,
+      version,
+      preferences: library.preferences(),
+      history: library.history(),
+      entry: process.env.GROTTO_CLIENT_ENTRY,
+    };
+  }
+
+  function page(res) {
+    res.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'none'",
+        "script-src 'self' 'wasm-unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self'",
+        "connect-src 'self' data: blob: " + gateway.origin,
+        "frame-src http://*.localhost:" + gateway.playPort,
+        "frame-ancestors 'none'",
+        "form-action 'none'",
+        "base-uri 'none'",
+        "object-src 'none'",
+      ].join("; "),
+    );
+    file(res, ["web/index.html", "text/html; charset=utf-8"]);
+  }
+  function file(res, [name, type]) {
+    res.writeHead(200, { "Content-Type": type });
+    fs.createReadStream(path.join(resources, name))
+      .on("error", () => res.destroy())
+      .pipe(res);
+  }
+  function json(res, code, value) {
     res.writeHead(code, { "Content-Type": "application/json" });
     res.end(JSON.stringify(value));
-  };
-  async function body(req) {
-    const chunks = [];
-    let bytes = 0;
-    for await (const chunk of req) {
-      bytes += chunk.length;
-      if (bytes > 256000) throw Error("The request is too large.");
-      chunks.push(chunk);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString() || "{}");
   }
+  /** A World's own script, fetched with the runtime's token so the page's address for it holds no secret. */
+  async function worldScript(res, id, search) {
+    const answer = await fetch(gateway.origin + "/local/v1/projects/" + id + "/world-script" + search, {
+      headers: { Authorization: "Bearer " + gateway.token },
+    });
+    const text = await answer.text();
+    res.writeHead(answer.status, { "Content-Type": answer.headers.get("content-type") || SCRIPT });
+    res.end(text);
+  }
+
   const server = http.createServer(async (req, res) => {
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
-    if (
-      !gateway ||
-      req.headers.host !== new URL(origin).host ||
-      (req.headers.origin && req.headers.origin !== origin)
-    )
-      return send(res, 403, {});
-    const resource = String(req.url).split("?")[0];
-    const engine = /^\/engine\/v2\/(grotto_wasm\.js|grotto_wasm_bg\.wasm)$/.exec(resource);
-    if (!resource.startsWith(base) && !(engine && req.method === "GET")) return send(res, 404, {});
-    const name = engine ? engine[1] : resource.slice(base.length);
+    const own = req.headers.origin === origin;
+    if (!gateway || req.headers.host !== new URL(origin).host || (req.headers.origin && !own))
+      return json(res, 403, {});
     try {
-      if (req.method === "GET" && !name) {
-        res.setHeader(
-          "Content-Security-Policy",
-          [
-            "default-src 'none'",
-            "script-src 'self' 'wasm-unsafe-eval'",
-            "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: blob:",
-            "font-src 'self'",
-            "connect-src 'self' data: blob: " + gateway.origin,
-            "frame-src http://*.localhost:" + gateway.playPort,
-            "frame-ancestors 'none'",
-            "form-action 'none'",
-            "base-uri 'none'",
-            "object-src 'none'",
-          ].join("; "),
-        );
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        return res.end(fs.readFileSync(path.join(resources, "web/index.html")));
+      const { pathname, search } = new URL(req.url, origin);
+      if (req.method === "GET" && Object.hasOwn(ENGINE, pathname)) return file(res, ENGINE[pathname]);
+      if (!pathname.startsWith(base)) return json(res, 404, {});
+      const name = pathname.slice(base.length);
+      if (req.method === "GET") {
+        if (!name) return page(res);
+        if (Object.hasOwn(ASSETS, name)) return file(res, ASSETS[name]);
+        const script = /^world-script\/([a-z0-9]+)$/.exec(name);
+        if (script) return await worldScript(res, script[1], search);
       }
-      if (req.method === "GET" && Object.hasOwn(assets, name)) {
-        const [file, type] = assets[name];
-        res.writeHead(200, { "Content-Type": type });
-        return fs
-          .createReadStream(path.join(resources, file))
-          .on("error", () => res.destroy())
-          .pipe(res);
-      }
-      if (req.headers["x-studio-client"] !== "1") return send(res, 403, {});
-      if (req.method === "GET" && name === "session")
-        return send(res, 200, {
-          origin: gateway.origin,
-          token: gateway.token,
-          preferences: library.preferences(),
-          history: library.history(),
-          entry: process.env.GROTTO_CLIENT_ENTRY,
-        });
-      if (req.method !== "POST" || req.headers.origin !== origin) return send(res, 403, {});
-      const input = await body(req);
-      if (name === "preferences") return send(res, 200, library.save(input));
-      if (name === "cloud") {
-        const opened = await require(path.join(harness, "setup")).openInBrowser(
-          "https://www.enterthegrotto.xyz/" +
-            (input.kind === "worlds" ? "worlds" : "studio") +
-            "/app",
-        );
-        if (!opened) throw Error("Your browser could not open Grotto Cloud.");
-        return send(res, 200, { opened });
-      }
-      if (name === "resume-previous") return send(res, 200, library.resume(input.id));
-      if (name === "open-folder") {
-        const directory = fs.realpathSync(input.folder);
-        const existing = gateway.store.listProjects().find((item) => item.directory === directory);
-        const project =
-          existing ||
-          gateway.store.createProject({
-            name: path.basename(directory),
-            existingDirectory: directory,
-            creationKind: fs.existsSync(path.join(directory, "world/world.json"))
-              ? "worlds"
-              : "studio",
-          });
-        return send(res, 200, { id: project.id });
-      }
-      if (name === "login") {
-        if (!login) {
-          const controller = new AbortController();
-          const promise = command(cli, ["login"], data, {
-            timeout: 180000,
-            discard: true,
-            signal: controller.signal,
-          });
-          login = { controller, promise };
-          promise
-            .catch(() => {})
-            .finally(() => {
-              login = null;
-            });
-        }
-        return send(res, 200, { started: true });
-      }
-      if (name === "login-cancel") {
-        login?.controller.abort();
-        return send(res, 200, { canceled: true });
-      }
-      if (name === "claude-tools") {
-        return send(res, 200, external.connect(input.projectId));
-      }
-      return send(res, 404, {});
+      // Another page can load a file from here, but it cannot set this header.
+      if (req.headers["x-studio-client"] !== "1") return json(res, 403, {});
+      if (req.method === "GET" && name === "session") return json(res, 200, session());
+      if (req.method !== "POST" || !own) return json(res, 403, {});
+      if (!Object.hasOwn(actions, name)) return json(res, 404, {});
+      return json(res, 200, await actions[name](await readBody(req)));
     } catch (error) {
-      return send(res, 400, { error: error.message || "Studio could not complete that action." });
+      return json(res, 400, { error: error.message || "Studio could not do that. Try again." });
     }
   });
-  await new Promise((yes, no) => {
-    server.once("error", no);
-    server.listen(0, "127.0.0.1", yes);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
   });
   origin = "http://127.0.0.1:" + server.address().port;
+
   try {
-    gateway = await startGateway({ root: studio, origins: [origin], agents: registry, env });
-    library = openLibrary(data, gateway.store);
-    external = await require("./claude-tools.cjs").externalTools({
-      gateway,
-      data,
-      resources,
-      library,
-      harness,
+    // Codex comes with Studio. Antigravity is found on the computer, or installed from the page.
+    const programs = [path.join(resources, "codex/bin"), path.dirname(process.execPath)];
+    const driver = (id) => require(path.join(harness, "agents", id));
+    gateway = await startGateway({
+      root: root || process.env.GROTTO_STUDIO_HOME || path.join(os.homedir(), "Grotto Studio"),
+      origins: [origin],
+      agents:
+        drivers ||
+        createAgentRegistry([driver("codex"), driver("antigravity"), driver("claude-code")], {
+          offered: new Set(["codex", "antigravity"]),
+        }),
+      env: { ...process.env, PATH: [...programs, process.env.PATH].join(path.delimiter) },
+      // A World's own scripts run here because this window holds no Grotto sign-in.
+      worldScripts: true,
     });
+    library = openLibrary(data, gateway.store);
+    checkRelease = releaseCheck({ version, memory: library, url: releaseUrl });
+    external = await externalTools({ gateway, data, resources, library, harness });
   } catch (error) {
     server.close();
     throw error;
   }
+  // The page asks about accounts a moment from now. Starting early means it waits less.
+  fetch(gateway.origin + "/local/v1/status", {
+    headers: { Authorization: "Bearer " + gateway.token },
+  }).catch(() => {});
+
   return {
     url: origin + base,
     async close() {
-      login?.controller.abort();
+      clearTimeout(warming);
       server.closeAllConnections();
       server.close();
       await external.close();
@@ -224,23 +236,23 @@ async function start({ resources = __dirname, data, root, drivers } = {}) {
     },
   };
 }
+
 if (require.main === module) {
+  // The window reads the page's address from the first line, and closing this program's input ends it.
   start({ data: process.env.GROTTO_CLIENT_DATA })
-    .then((instance) => {
-      process.stdin.resume();
+    .then((studio) => {
       let closing = false;
       const close = () => {
-        if (!closing) {
-          closing = true;
-          instance.close().finally(() => process.exit());
-        }
+        if (closing) return;
+        closing = true;
+        studio.close().finally(() => process.exit());
       };
-      process.stdin.on("end", close);
+      process.stdin.on("end", close).resume();
       process.once("SIGTERM", close);
-      process.stdout.write(JSON.stringify({ url: instance.url }) + "\n");
+      process.stdout.write(JSON.stringify({ url: studio.url }) + "\n");
     })
     .catch((error) => {
-      console.error(error.message);
+      console.error(error);
       process.exitCode = 1;
     });
 }

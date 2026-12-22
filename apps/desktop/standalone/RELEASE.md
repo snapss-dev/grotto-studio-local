@@ -1,9 +1,10 @@
-# Grotto Studio Local for Windows
+**Studio Local has a new start, a new installer, and Worlds you can shape by hand.**
 
-Open **Grotto Worlds Local** from Start to go straight into your world. Click B.O.B. or press **Tab** to chat. Press **Escape** to return to play. Use **World tools** in the upper left for movement, objects, materials, editing, and games.
+- **Installs in about ten seconds.** No questions, no administrator, and your earlier version is replaced.
+- **Start with an idea.** Type what you want to make. Studio asks for an account when it needs one and then builds by itself.
+- **ChatGPT and Google accounts** connect from inside Studio. What you make counts toward your own plan's limits, not Studio credits.
+- **Edit your World by hand.** Zoom and slide the camera, drag objects or their handles, raise and lower the ground. Everything is saved, and undo takes it back.
+- **The same Studio as on the website**: B.O.B., the chat, the progress of a build, and versions.
+- **It asks before closing** while something is being built, remembers its size and place, and tells you when there is a new version.
 
-**Grotto Studio Local** also opens 2D and 3D Studio projects. Choose Codex or Antigravity in chat, then select a model and reasoning level. The included Codex CLI uses its own login. Antigravity uses Google’s local CLI. Claude Code can connect to an individual project through **Connect project tools**. Integrated Claude chat awaits Grotto’s terms confirmation.
-
-Games stay in their local folders. Previous Codex chats are available in **Games → Previous chats**. This preview installs per Windows user and carries no Grotto Authenticode signature.
-
-This release includes the Windows x64 installer. [Earlier Mac and Linux Codex clients](https://github.com/snapss-dev/grotto-studio-local/releases/tag/grotto-v0.2.0-preview.1)
+**Windows 10 and 11, 64-bit.** The installer is not signed yet. If Windows shows "Windows protected your PC", press **More info**, then **Run anyway**.
