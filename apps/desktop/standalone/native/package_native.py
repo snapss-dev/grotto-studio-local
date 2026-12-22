@@ -90,6 +90,34 @@ def add_node(cache, resources, system, arch):
     (resources / "node").chmod(0o755)
 
 
+def write_window_licenses(target_system, arch, file):
+    """The license texts of the packages compiled into the window: every text once, under the packages it belongs to."""
+    target = ("aarch64" if arch == "arm64" else "x86_64") + {"win": "-pc-windows-msvc", "mac": "-apple-darwin", "linux": "-unknown-linux-gnu"}[target_system]
+    metadata = json.loads(subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target], cwd=HERE, check=True, stdout=subprocess.PIPE).stdout)
+    packages = {package["id"]: package for package in metadata["packages"]}
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    root = metadata["resolve"]["root"]
+    linked, waiting = {root}, [root]
+    while waiting:
+        for dependency in nodes[waiting.pop()]["deps"]:
+            package = dependency["pkg"]
+            tool = any("proc-macro" in part["kind"] for part in packages[package]["targets"])
+            if package not in linked and not tool and any(kind["kind"] is None for kind in dependency["dep_kinds"]):
+                linked.add(package)
+                waiting.append(package)
+    found = sorted((packages[package] for package in linked - {root}), key=lambda package: (package["name"], package["version"]))
+    texts = {}
+    for package in found:
+        for text in sorted(Path(package["manifest_path"]).parent.iterdir()):
+            if text.is_file() and text.name.lower().startswith(("license", "licence", "copying", "notice", "unlicense")):
+                texts.setdefault(text.read_text(encoding="utf-8", errors="replace").strip(), []).append(package["name"] + " " + package["version"])
+    lines = ["  " + " | ".join(filter(None, (package["name"] + " " + package["version"], package["license"], package["repository"]))) for package in found]
+    parts = ["Grotto Studio Local's window is built with these packages.\n\n" + "\n".join(lines)]
+    parts += [", ".join(names) + "\n\n" + text for text, names in texts.items()]
+    file.write_text(("\n\n" + "=" * 80 + "\n\n").join(parts) + "\n", encoding="utf-8", newline="\n")
+
+
 def build_cache():
     cache = os.environ.get("GROTTO_STUDIO_BUILD_CACHE") or Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "GrottoStudioBuildCache"
     cache = Path(cache)
@@ -149,6 +177,7 @@ def assemble(app, runtime, system, arch, version):
     shutil.copytree(HERE / "web", resources / "web")
     shutil.copytree(runtime, resources / "runtime")
     shutil.copy2(HERE.parents[3] / "LICENSE", resources / "CLIENT-LICENSE")
+    write_window_licenses(system, arch, resources / "WINDOW-LICENSES.txt")
     add_codex(cache, resources, system, arch)
     add_node(cache, resources, system, arch)
     if system == "mac":
