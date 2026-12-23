@@ -1304,7 +1304,8 @@ async function leave() {
   $("leaveText").textContent = builds
     ? "Closing Studio stops the build" +
       (names.length > 1 ? "s of " + list : names.length ? " of " + list : "") +
-      ". What is made so far stays in the project’s folder."
+      ". What is made so far stays in the project’s folder." +
+      (app.uploading ? " It also stops the upload of “" + app.uploading + "”." : "")
     : "Closing Studio stops the upload of “" + app.uploading + "”. You can publish it again later.";
   if (!$("leave").open) $("leave").showModal();
 }

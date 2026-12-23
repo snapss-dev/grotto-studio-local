@@ -79,7 +79,7 @@ function openPublisher({ store, manager, runtime, memory, scratch, openPage, sit
       if (sent.created) await openPage(sent.url);
       return { created: sent.created, draft: sent.draft, title: sent.title };
     } catch (error) {
-      // The site made the listing but could not open the game in it. Its page says why.
+      // The site made the listing but could not open the game in it. The next upload goes to the same listing.
       if (error.url) remember({ url: error.url });
       throw error;
     } finally {
