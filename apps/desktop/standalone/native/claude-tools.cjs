@@ -6,23 +6,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 
-function specification(name, description, properties = {}, required = []) {
-  return {
-    type: "function",
-    function: {
-      name,
-      description,
-      parameters: { type: "object", properties, required, additionalProperties: false },
-    },
-  };
-}
-
 async function externalTools({ gateway, data, resources, library, harness }) {
   const { createMcpServer } = require(path.join(harness, "mcp/server"));
   const mcp = createMcpServer({
     name: "grotto",
     instructions:
-      "These tools work only on the selected Grotto project. World edits create a recoverable local version.",
+      "These tools work only on the selected Grotto project. Start with read_world: an edit needs its revision. " +
+      "Every World edit is a saved version. world_view shows you the World while Studio has it open.",
   });
   const { writeFileAtomic } = require(path.join(harness, "workspace/tree"));
   const channels = new Map();
@@ -33,52 +23,7 @@ async function externalTools({ gateway, data, resources, library, harness }) {
   await mcp.listen();
   function attach(id) {
     if (channels.has(id)) return;
-    const project = gateway.store.getProject(id);
-    const api = async (suffix, body) => {
-      const response = await fetch(gateway.origin + "/local/v1/projects/" + id + suffix, {
-        method: body ? "POST" : "GET",
-        headers: { Authorization: "Bearer " + gateway.token, "Content-Type": "application/json" },
-        body: body && JSON.stringify(body),
-      });
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || "The project could not be read.");
-      return result;
-    };
-    const tools = [
-      specification("read_project", "Read this local project's name, type and saved version."),
-    ];
-    if (project.creationKind === "worlds") {
-      tools.push(
-        specification(
-          "read_world",
-          "Read the saved world manifest, nearby chunks, overlay and current revision.",
-        ),
-        specification(
-          "update_world_v2",
-          "Edit this world with Grotto Engine v2. Supply the last read revision and an edit containing upsert, remove, terrainEdits, weather, prefabs, cameraTracks or gameplay.",
-          { revision: { type: "string" }, edit: { type: "object" } },
-          ["revision", "edit"],
-        ),
-      );
-    }
-    const channel = mcp.open({
-      tools,
-      call: async (name, args) => {
-        if (name === "read_project") {
-          const current = gateway.store.getProject(id);
-          return {
-            title: current.name,
-            kind: current.creationKind,
-            version: current.version,
-            target: current.target,
-          };
-        }
-        return api(
-          "/world-editor",
-          name === "update_world_v2" ? { revision: args.revision, edit: args.edit } : undefined,
-        );
-      },
-    });
+    const channel = mcp.open(gateway.projectTools(id));
     const file = keyFile(id);
     writeFileAtomic(file, JSON.stringify({ url: channel.url, token: channel.token }));
     fs.chmodSync(file, 0o600);

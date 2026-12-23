@@ -139,7 +139,8 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
         "default-src 'none'",
         "script-src 'self' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
+        // A World's own pictures come from the local runtime.
+        "img-src 'self' data: blob: " + gateway.origin,
         "font-src 'self'",
         "connect-src 'self' data: blob: " + gateway.origin,
         "frame-src http://*.localhost:" + gateway.playPort,
