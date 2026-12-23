@@ -34,7 +34,7 @@ NODE_ARCHIVES = {
     ("mac", "x64"): ("darwin-x64.tar.gz", "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8"),
     ("linux", "x64"): ("linux-x64.tar.xz", "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1"),
 }
-HOST = ("host.cjs", "library.cjs", "claude-tools.cjs", "release.cjs")
+HOST = ("host.cjs", "library.cjs", "claude-tools.cjs", "publish.cjs", "release.cjs")
 RELEASES = "https://github.com/snapss-dev/grotto-studio-local/releases/download/"
 # What makes the Windows installer: 7-Zip, NSIS and NSIS's 7-Zip plugin, as electron-builder publishes them.
 TOOLS = "https://github.com/electron-userland/electron-builder-binaries/releases/download/"
@@ -48,6 +48,8 @@ RUNTIME = (
     "viewport/surface.css",
     "viewport/GeistVF.woff",
     "services/studio-local/src/gateway/world-editor.js",
+    "services/studio-local/src/publish/index.js",
+    "player/grotto-player.js",
 )
 
 

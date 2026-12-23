@@ -7,6 +7,7 @@ import {
   mountAgents,
   mountChooser,
   mountMessages,
+  mountPublish,
   mountStarters,
   mountWorld,
   openStandaloneRun,
@@ -44,6 +45,7 @@ const app = {
   chat: false,
   pinned: null,
   waiting: null, // a request that starts once an account can build
+  uploading: null, // the name of the project on its way to The Grotto
   ai: { checked: false, failed: false, ready: false, selection: null, name: null },
   epoch: 0, // moves on whenever another project opens
 };
@@ -77,6 +79,29 @@ const host = async (name, input) =>
       body: input && JSON.stringify(input),
     }),
   );
+/** An upload to The Grotto. The answer comes as lines: how far it is, then its result or what went wrong. */
+async function upload(input, { onProgress, signal }) {
+  const response = await fetch("publish", {
+    method: "POST",
+    headers: { "X-Studio-Client": "1", "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!response.ok) return read(response);
+  const lines = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let text = ""; ; ) {
+    const { value, done } = await lines.read();
+    if (done) throw new Error("Studio stopped before the upload was finished. Try again.");
+    const whole = (text + value).split("\n");
+    text = whole.pop();
+    for (const line of whole) {
+      const { progress, result, error } = JSON.parse(line);
+      if (error) throw Object.assign(new Error(error.message), error);
+      if (result) return result;
+      onProgress(progress);
+    }
+  }
+}
 /** Studio's local runtime: projects, builds, accounts. */
 const api = async (path, body, { method = body ? "POST" : "GET", signal } = {}) =>
   read(
@@ -168,14 +193,16 @@ function paint() {
   const world = isWorld();
   const busy = building();
   document.title = project ? project.name + " · Grotto Studio" : "Grotto Studio Local";
-  setBusy(busy || buildingElsewhere());
+  const wanted = busy || buildingElsewhere() || Boolean(app.uploading);
+  setBusy(wanted);
   // The question about closing goes away with its reason.
-  if ($("leave").open && !busy && !buildingElsewhere()) $("leave").close();
+  if ($("leave").open && !wanted) $("leave").close();
   document.body.classList.toggle("world", world);
 
   $("welcome").hidden = Boolean(project);
   $("workspace").hidden = !project;
-  for (const id of ["place", "files", "exportBtn"]) $(id).hidden = !project;
+  for (const id of ["place", "files", "exportBtn", "publishBtn"]) $(id).hidden = !project;
+  $("publishBtn").disabled = busy;
   if (project) {
     $("projectTitle").textContent = project.name;
     $("kind").textContent = kindOf(project);
@@ -811,6 +838,7 @@ const worldActions = {
   newWorld: () => attempt(() => goHome("worlds")),
   openFolder: () => attempt(openFolder),
   exportWeb: () => exportProject(),
+  publish: (view) => attempt(() => publish(view)),
   save: saveChange,
   travel: (position) => {
     app.center = [...position];
@@ -844,6 +872,31 @@ const openPage = (page) => host("open", { page: page === "cloud" ? app.kind : pa
 async function exportProject() {
   const { directory } = await api(projectPath() + "/export", {});
   return directory;
+}
+
+// ─── Publishing ──────────────────────────────────────────────────────────────
+
+let publisher = null;
+/** Opens the sheet for the project on screen. `view` is a picture of its World for the cover. */
+async function publish(view = null) {
+  const { id, name } = app.project;
+  const { listing } = await host("listing", { project: id });
+  publisher ||= mountPublish($("publishSheet"), {
+    async publish(project, details, options) {
+      app.uploading = app.library.find((item) => item.id === project)?.name || name;
+      draw();
+      try {
+        // What was moved by hand a moment ago belongs to the upload too.
+        if (project === app.project?.id) await keepHandEdits();
+        return await upload({ project, ...details }, options);
+      } finally {
+        app.uploading = null;
+        draw();
+      }
+    },
+    openListing: (project) => attempt(() => host("open-listing", { project })),
+  });
+  publisher.open({ project: id, name, view, listing });
 }
 
 // ─── Your projects ───────────────────────────────────────────────────────────
@@ -1032,6 +1085,7 @@ on("exportBtn", "click", async () => {
     $("exportBtn").disabled = false;
   }
 });
+on("publishBtn", "click", () => publish());
 on("update", "click", () => openPage("download"));
 on("headerFullscreen", "click", toggleFullscreen);
 on("headerSettings", "click", () => openSettings());
@@ -1240,13 +1294,17 @@ onFullscreen(() => {
 async function leave() {
   const { projects } = await api("/local/v1/projects").catch(() => ({ projects: [] }));
   const names = projects.filter((project) => project.activeRunId).map((project) => project.name);
-  if (!names.length && !app.starting) return keepHandEdits().finally(quit);
+  const builds = names.length || app.starting;
+  if (!builds && !app.uploading) return keepHandEdits().finally(quit);
   if (document.pointerLockElement) document.exitPointerLock();
   const list = new Intl.ListFormat("en").format(names.map((name) => "“" + name + "”"));
-  $("leaveText").textContent =
-    "Closing Studio stops the build" +
-    (names.length > 1 ? "s of " + list : names.length ? " of " + list : "") +
-    ". What is made so far stays in the project’s folder.";
+  $("leaveTitle").textContent = builds ? "B.O.B. is still building" : "The upload is not finished";
+  $("leaveStay").textContent = builds ? "Keep building" : "Keep uploading";
+  $("leaveText").textContent = builds
+    ? "Closing Studio stops the build" +
+      (names.length > 1 ? "s of " + list : names.length ? " of " + list : "") +
+      ". What is made so far stays in the project’s folder."
+    : "Closing Studio stops the upload of “" + app.uploading + "”. You can publish it again later.";
   if (!$("leave").open) $("leave").showModal();
 }
 window.addEventListener("studio-closing", () => attempt(leave));
