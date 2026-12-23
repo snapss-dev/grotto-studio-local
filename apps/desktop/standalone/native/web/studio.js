@@ -1297,6 +1297,7 @@ async function leave() {
   const builds = names.length || app.starting;
   if (!builds && !app.uploading) return keepHandEdits().finally(quit);
   if (document.pointerLockElement) document.exitPointerLock();
+  publisher?.dismiss();
   const list = new Intl.ListFormat("en").format(names.map((name) => "“" + name + "”"));
   $("leaveTitle").textContent = builds ? "B.O.B. is still building" : "The upload is not finished";
   $("leaveStay").textContent = builds ? "Keep building" : "Keep uploading";
