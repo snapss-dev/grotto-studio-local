@@ -1,10 +1,11 @@
-**Studio Local has a new start, a new installer, and Worlds you can shape by hand.**
+**Publish from the app, Worlds with many places, and characters, boats and planes in them.**
 
-- **Installs in about ten seconds.** No questions, no administrator, and your earlier version is replaced.
-- **Start with an idea.** Type what you want to make. Studio asks for an account when it needs one and then builds by itself.
-- **ChatGPT and Google accounts** connect from inside Studio. What you make counts toward your own plan's limits, not Studio credits.
-- **Edit your World by hand.** Zoom and slide the camera, drag objects or their handles, raise and lower the ground. Everything is saved, and undo takes it back.
-- **The same Studio as on the website**: B.O.B., the chat, the progress of a build, and versions.
-- **It asks before closing** while something is being built, remembers its size and place, and tells you when there is a new version.
+- **Publish to The Grotto from the window.** Fill in a title and a cover, approve the upload in your browser, and it arrives as a private draft. You set the price and put it live on its page. Later versions go to the same game.
+- **What you export is what you see.** A World exported or published from the app now plays with the same engine as Studio, with a pause menu and touch controls. It needs a browser with WebGPU.
+- **Places.** One World can hold many places far apart, each with its own weather, light and land. Hop between them with the Places button.
+- **Characters, vehicles and scripts.** People with a model of their own who walk, wave and talk. Cars, boats and planes you can drive. A World's script can now react to the player, move the camera, play sounds, and keep saves and scores.
+- **B.O.B. sees the models he makes** from all sides and is told when one is broken, so he fixes it before you see it.
+- **Claude Code** gets all of a World's tools, and can look at the World while Studio has it open.
+- Worlds open faster.
 
 **Windows 10 and 11, 64-bit.** The installer is not signed yet. If Windows shows "Windows protected your PC", press **More info**, then **Run anyway**.

@@ -8,6 +8,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { openLibrary } = require("./library.cjs");
 const { externalTools } = require("./claude-tools.cjs");
+const { openPublisher } = require("./publish.cjs");
 const { releaseCheck } = require("./release.cjs");
 
 const SITE = "https://www.enterthegrotto.xyz";
@@ -45,15 +46,19 @@ const ENGINE = {
   "/engine/v2/grotto_wasm_bg.wasm": ["runtime/viewport/grotto_wasm_bg.wasm", "application/wasm"],
 };
 const BODY_LIMIT = 256_000;
+/** Publishing brings a cover of up to 10 MB, as text. */
+const COVER_BODY_LIMIT = 14_500_000;
+/** How long closing Studio waits for a canceled upload to delete what it packed. The next start does it otherwise. */
+const TIDY_MS = 1000;
 // Long enough for the page to be on screen before the compiler takes over.
 const WARM_AFTER_MS = 2500;
 
-async function readBody(req) {
+async function readBody(req, limit = BODY_LIMIT) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > BODY_LIMIT) throw Error("The request is too large.");
+    if (bytes > limit) throw Error("The request is too large.");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString() || "{}");
@@ -61,20 +66,22 @@ async function readBody(req) {
 
 /**
  * Starts Studio and answers with the address of its page.
- * `drivers`, `openPage` and `releaseUrl` stand in for real accounts, the browser and the website in tests.
+ * `drivers`, `openPage`, `releaseUrl` and `site` stand in for real accounts, the browser and the website in tests.
  */
-async function start({ resources = __dirname, data, root, drivers, openPage, releaseUrl } = {}) {
+async function start({ resources = __dirname, data, root, drivers, openPage, releaseUrl, site } = {}) {
   const harness = path.join(resources, "runtime/services/studio-local/src");
   const { startGateway } = require(path.join(harness, "gateway"));
   const { createAgentRegistry } = require(path.join(harness, "agents"));
   const { hasCustomWorldCode } = require(path.join(harness, "gateway/world-editor"));
   const { readTree } = require(path.join(harness, "workspace/tree"));
+  const { exportForWeb, zipFolder } = require(path.join(harness, "tools/player-export"));
+  const { publishProject } = require(path.join(harness, "publish"));
   openPage ||= require(path.join(harness, "setup")).openInBrowser;
   const { version } = JSON.parse(fs.readFileSync(path.join(resources, "version.json"), "utf8"));
   fs.mkdirSync(data, { recursive: true });
 
   const base = "/studio/" + crypto.randomBytes(32).toString("hex") + "/";
-  let gateway, library, external, checkRelease, origin, warming;
+  let gateway, library, external, publisher, checkRelease, origin, warming;
 
   /** A World's own code runs in Studio's page and can do what Studio can, so a World from outside is asked about once. */
   function openProjectFolder(folder, trusted) {
@@ -102,6 +109,8 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
     "resume-previous": ({ id }) => library.resume(id),
     "open-folder": ({ folder, trusted }) => openProjectFolder(folder, trusted === true),
     "claude-tools": ({ projectId }) => external.connect(projectId),
+    listing: (input) => publisher.listing(input),
+    "open-listing": (input) => publisher.openListing(input),
     async open({ page }) {
       if (!Object.hasOwn(PAGES, page)) throw Error("Studio does not know that page.");
       if (!(await openPage(PAGES[page]))) throw Error("Your browser did not open. Go to " + PAGES[page]);
@@ -130,7 +139,8 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
         "default-src 'none'",
         "script-src 'self' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
+        // A World's own pictures come from the local runtime.
+        "img-src 'self' data: blob: " + gateway.origin,
         "font-src 'self'",
         "connect-src 'self' data: blob: " + gateway.origin,
         "frame-src http://*.localhost:" + gateway.playPort,
@@ -151,6 +161,23 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
   function json(res, code, value) {
     res.writeHead(code, { "Content-Type": "application/json" });
     res.end(JSON.stringify(value));
+  }
+  /**
+   * An upload, as lines of JSON: how far it is, and at the end its result or what went wrong. A page that stops
+   * listening cancels it.
+   */
+  async function publish(req, res) {
+    const input = await readBody(req, COVER_BODY_LIMIT);
+    const page = new AbortController();
+    res.once("close", () => page.abort());
+    res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+    const say = (line) => res.write(JSON.stringify(line) + "\n");
+    try {
+      say({ result: await publisher.publish(input, { signal: page.signal, onProgress: (progress) => say({ progress }) }) });
+    } catch (error) {
+      say({ error: publisher.failure(error) });
+    }
+    res.end();
   }
   /** A World's own script, fetched with the runtime's token so the page's address for it holds no secret. */
   async function worldScript(res, id, search) {
@@ -184,6 +211,7 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
       if (req.headers["x-studio-client"] !== "1") return json(res, 403, {});
       if (req.method === "GET" && name === "session") return json(res, 200, session());
       if (req.method !== "POST" || !own) return json(res, 403, {});
+      if (name === "publish") return await publish(req, res);
       if (!Object.hasOwn(actions, name)) return json(res, 404, {});
       return json(res, 200, await actions[name](await readBody(req)));
     } catch (error) {
@@ -209,11 +237,20 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
           offered: new Set(["codex", "antigravity"]),
         }),
       env: { ...process.env, PATH: [...programs, process.env.PATH].join(path.delimiter) },
-      // A World's own scripts run here because this window holds no Grotto sign-in.
+      // A World's own scripts run here because this window holds no Grotto sign-in, not even while it publishes.
       worldScripts: true,
     });
     library = openLibrary(data, gateway.store);
     checkRelease = releaseCheck({ version, memory: library, url: releaseUrl });
+    publisher = openPublisher({
+      store: gateway.store,
+      manager: gateway.manager,
+      runtime: { exportForWeb, zipFolder, publishProject },
+      memory: library,
+      scratch: path.join(data, "publishing"),
+      openPage,
+      site,
+    });
     external = await externalTools({ gateway, data, resources, library, harness });
   } catch (error) {
     server.close();
@@ -232,6 +269,7 @@ async function start({ resources = __dirname, data, root, drivers, openPage, rel
       server.close();
       await external.close();
       await gateway.close();
+      await Promise.race([publisher.settled(), new Promise((done) => setTimeout(done, TIDY_MS))]);
       library.close();
     },
   };
